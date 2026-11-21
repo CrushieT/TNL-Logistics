@@ -108,15 +108,7 @@ jobs:
             echo "org.gradle.caching=true"
             echo "org.gradle.vfs.watch=false"
             echo "reactNativeArchitectures=arm64-v8a,armeabi-v7a"
-            echo "android.enableMinifyInReleaseBuilds=true"
-            echo "android.enableShrinkResourcesInReleaseBuilds=true"
           } >> android/gradle.properties
-          {
-            echo
-            echo "# Keep third-party Bluetooth ESC/POS printer driver reflection under R8"
-            echo "-keep class cn.jystudio.bluetooth.** { *; }"
-            echo "-dontwarn cn.jystudio.bluetooth.**"
-          } >> android/app/proguard-rules.pro
 
       - name: Build Release APK
         working-directory: frontend-mobile/android
