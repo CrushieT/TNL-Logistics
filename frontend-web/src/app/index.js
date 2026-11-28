@@ -314,7 +314,8 @@ export default function DashboardScreen() {
                 cycles={displayCycles}
                 selectedCycle={selectedCycle}
                 onSelectCycle={setSelectedCycle}
-                minWidth={280}
+                minWidth={240}
+                style={{ maxWidth: '100%' }}
               />
             ) : null}
             <Button
@@ -479,6 +480,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     flexWrap: 'wrap',
+    maxWidth: '100%',
     zIndex: 1000,
   },
   updatingBanner: {
@@ -516,6 +518,7 @@ const styles = StyleSheet.create({
     color: '#92400E',
     fontWeight: '500',
     flex: 1,
+    minWidth: 0,
   },
   retryLink: {
     backgroundColor: '#F59E0B',
@@ -544,7 +547,8 @@ const styles = StyleSheet.create({
   },
   chartCard: {
     flex: 1,
-    minWidth: 280,
+    minWidth: 290,
+    maxWidth: '100%',
   },
   collectionBtn: {
     marginTop: spacing.md,

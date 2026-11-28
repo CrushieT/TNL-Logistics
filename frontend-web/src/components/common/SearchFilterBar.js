@@ -54,6 +54,8 @@ const styles = StyleSheet.create({
   },
   searchBox: {
     flex: 1,
+    minWidth: 200,
+    maxWidth: '100%',
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
@@ -66,6 +68,8 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     paddingHorizontal: spacing.md,
     outlineStyle: 'none',
+    minWidth: 0,
+    width: '100%',
   },
   selectBox: {
     borderWidth: 1,
@@ -73,7 +77,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     backgroundColor: colors.surface,
     minWidth: 130,
-    maxWidth: 240,
+    maxWidth: '100%',
+    flexShrink: 1,
     justifyContent: 'center',
   },
 });

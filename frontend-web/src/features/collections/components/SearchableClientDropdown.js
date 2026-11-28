@@ -339,14 +339,18 @@ const styles = StyleSheet.create({
   },
   itemTopRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 4,
   },
   itemTitleGroup: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     flex: 1,
+    minWidth: 160,
     marginRight: 8,
   },
   clientNameText: {
@@ -354,6 +358,7 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '600',
     color: colors.ink,
+    flexShrink: 1,
   },
   dotSeparator: {
     marginHorizontal: 6,

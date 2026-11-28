@@ -311,6 +311,7 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 480,
+    maxHeight: '90%',
     backgroundColor: colors.surface,
     borderRadius: radius.sm,
     borderWidth: 1,
@@ -399,6 +400,7 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   fieldLabel: {
@@ -427,6 +429,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     alignItems: 'center',
     gap: spacing.sm,

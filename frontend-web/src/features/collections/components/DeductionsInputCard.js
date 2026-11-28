@@ -231,11 +231,13 @@ const styles = StyleSheet.create({
   },
   colWide: {
     flex: 1.5,
-    minWidth: 240,
+    minWidth: 200,
+    maxWidth: '100%',
   },
   colCollector: {
     flex: 2,
-    minWidth: 320,
+    minWidth: 220,
+    maxWidth: '100%',
     zIndex: 20,
   },
   label: {
@@ -314,6 +316,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: colors.ink,
     flex: 1,
+    minWidth: 0,
   },
   dropdownPlaceholder: {
     color: colors.inkFaint,

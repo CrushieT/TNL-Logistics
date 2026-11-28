@@ -10,6 +10,7 @@ export default function AppShell({ children }) {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
+  const isCompactDesktop = width >= 768 && width < 1100;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -48,7 +49,7 @@ export default function AppShell({ children }) {
       <View style={[styles.row, isMobile && styles.rowMobile]}>
         {/* Sidebar: Always visible on desktop/tablet, toggleable on mobile */}
         {(!isMobile || mobileMenuOpen) ? (
-          <View style={[styles.sidebarWrap, isMobile && styles.sidebarMobile]}>
+          <View style={[styles.sidebarWrap, isCompactDesktop && styles.sidebarCompact, isMobile && styles.sidebarMobile]}>
             <Sidebar />
           </View>
         ) : null}
@@ -58,7 +59,7 @@ export default function AppShell({ children }) {
           <TopBar />
           <ScrollView
             style={styles.pageScrollView}
-            contentContainerStyle={[styles.content, isMobile && styles.contentMobile]}
+            contentContainerStyle={[styles.content, isCompactDesktop && styles.contentCompact, isMobile && styles.contentMobile]}
             showsVerticalScrollIndicator={true}
           >
             {children}
@@ -142,9 +143,13 @@ const styles = StyleSheet.create({
     height: '100%',
     backgroundColor: '#FFFFFF',
   },
+  sidebarCompact: {
+    width: 224,
+  },
   sidebarMobile: {
     width: '100%',
-    height: 480,
+    height: 'auto',
+    maxHeight: '65vh',
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
   },
@@ -161,10 +166,15 @@ const styles = StyleSheet.create({
   },
   pageScrollView: {
     flex: 1,
+    minWidth: 0,
   },
   content: {
     padding: spacing.xl,
     paddingBottom: 64,
+  },
+  contentCompact: {
+    padding: spacing.lg,
+    paddingBottom: 48,
   },
   contentMobile: {
     padding: spacing.md,

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, Platform } from 'react-native';
 import QRCodeGenerator from '../../../components/common/QRCodeGenerator';
 import Button from '../../../components/common/Button';
 import { colors, fonts, spacing, radius } from '../../../theme';
@@ -260,6 +260,7 @@ export default function PrintLabelsModal({
       <View style={styles.backdrop}>
         {/* Interactive Modal Dialog Container (Staff Thermal Preview) */}
         <View style={styles.dialog}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.dialogScroll}>
           {/* Header */}
           <View style={styles.dialogHeader}>
             <View>
@@ -374,6 +375,7 @@ export default function PrintLabelsModal({
               />
             </View>
           )}
+          </ScrollView>
         </View>
       </View>
     </Modal>
@@ -395,6 +397,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     width: 440,
     maxWidth: '96vw',
+    maxHeight: '92%',
     alignSelf: 'center',
     marginHorizontal: 'auto',
     padding: 20,
@@ -404,6 +407,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
+  },
+  dialogScroll: {
+    flexGrow: 0,
   },
   dialogHeader: {
     flexDirection: 'row',
@@ -654,6 +660,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#2E7D46',
   },
   hardwareText: {
+    flex: 1,
+    minWidth: 0,
     fontFamily: fonts.mono,
     fontSize: 11,
     color: colors.inkSoft,
@@ -690,6 +698,7 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
     alignItems: 'center',
     gap: spacing.sm,

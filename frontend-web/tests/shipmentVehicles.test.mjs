@@ -19,7 +19,8 @@ function mount(path, props = {}, shipment) {
     useCallback: callback => callback,
     useEffect: effect => { effects.push(effect); },
   };
-  const native = { View: 'View', Text: 'Text', Pressable: 'Pressable', ActivityIndicator: 'ActivityIndicator',
+  const native = { View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView',
+    ActivityIndicator: 'ActivityIndicator', useWindowDimensions: () => ({ width: 1280, height: 800 }),
     Platform: { OS: 'web' }, StyleSheet: { create: styles => styles } };
   const Screen = loadProductionModule(path, dependency => {
     if (dependency === 'react') return { __esModule: true, default: react, ...react };

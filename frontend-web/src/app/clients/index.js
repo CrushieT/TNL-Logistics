@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   Pressable,
+  ScrollView,
   StyleSheet,
   Platform,
 } from 'react-native';
@@ -205,6 +206,8 @@ export default function ClientsScreen() {
 
       {/* Clients Table */}
       <View style={styles.table}>
+        <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+          <View style={styles.tableInner}>
         {/* Table Header */}
         <View style={styles.tableHeaderRow}>
           <Text style={[styles.headerCell, { flex: 0.9 }]}>CLIENT ID</Text>
@@ -302,6 +305,8 @@ export default function ClientsScreen() {
             );
           })
         )}
+          </View>
+        </ScrollView>
 
         {/* Pagination Footer matching Shipments format */}
         <View style={styles.paginationFooter}>
@@ -480,7 +485,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    minWidth: 260,
+    minWidth: 200,
     flex: 1,
     maxWidth: 340,
     backgroundColor: '#FFFFFF',
@@ -533,6 +538,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     overflow: 'hidden',
   },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 960,
+  },
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -572,6 +584,8 @@ const styles = StyleSheet.create({
   },
   nameCol: {
     gap: 2,
+    minWidth: 0,
+    paddingRight: 8,
   },
   nameRow: {
     flexDirection: 'row',
@@ -582,6 +596,8 @@ const styles = StyleSheet.create({
   tierCol: {
     justifyContent: 'center',
     alignItems: 'flex-start',
+    minWidth: 0,
+    paddingRight: 8,
   },
   vipBadge: {
     backgroundColor: colors.warningSoft,

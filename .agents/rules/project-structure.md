@@ -422,6 +422,7 @@ Ship 3 removed `backend/src/main/java/com/tnl/logistics/model/StaffType.java`. T
 - `frontend-web/src/services/navigation/navigationState.mjs`: pure, dependency-free navigation state manager backed by `sessionStorage` with in-memory fallback for SSR and test runners; manages section last-visited sub-routes (`saveSectionRoute`, `getSectionRoute`, `clearSectionRoute`), directory filter and pagination states (`savePageState`, `getPageState`, `clearPageState`), and session-purging on sign out (`clearAllNavigationState`).
 - `frontend-web/src/services/navigation/useSavedPageState.js`: reusable React state hook providing bidirectional synchronization between component filter/pagination state and `navigationState`.
 - `frontend-web/tests/navigationPersistence.test.mjs`: automated unit test suite verifying sub-route retention, detail toggle interaction, breadcrumb memory reset, hook state persistence across unmount cycles, and session reset.
+- `frontend-web/tests/responsiveLayout.test.mjs`: regression test suite verifying compact K/M chart axis tick formatting, adaptive KPI typography across laptop/desktop widths, and multi-screen mounting across core admin routes.
 
 ### Mobile scanning feedback
 

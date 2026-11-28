@@ -40,6 +40,18 @@ export default function ChargesVsCollectedChart({ clientRevenue = [] }) {
   const formatCurrency = (amount) =>
     `₱${Number(amount || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
+  const formatAxisTick = (val) => {
+    const rounded = Math.round(val);
+    if (rounded >= 1000000) {
+      const scaled = rounded / 1000000;
+      return `${Number.isInteger(scaled) ? scaled : scaled.toFixed(1)}M`;
+    }
+    if (rounded >= 10000) {
+      return `${Math.round(rounded / 1000)}K`;
+    }
+    return rounded.toLocaleString();
+  };
+
   return (
     <View style={styles.card}>
       {/* Chart Title and Legend */}
@@ -63,7 +75,7 @@ export default function ChargesVsCollectedChart({ clientRevenue = [] }) {
         <View style={styles.gridOverlay}>
           {ticks.map((val, idx) => (
             <View key={idx} style={styles.gridLineRow}>
-              <Text style={styles.yAxisLabel}>{Math.round(val).toLocaleString()}</Text>
+              <Text style={styles.yAxisLabel} numberOfLines={1}>{formatAxisTick(val)}</Text>
               <View style={[styles.gridLine, val === 0 ? styles.baseLine : null]} />
             </View>
           ))}
@@ -98,7 +110,13 @@ export default function ChargesVsCollectedChart({ clientRevenue = [] }) {
                 >
                   {/* Tooltip on hover */}
                   {isHovered && (
-                    <View style={styles.tooltip}>
+                    <View
+                      style={[
+                        styles.tooltip,
+                        idx === 0 && styles.tooltipLeft,
+                        idx === displayClients.length - 1 && styles.tooltipRight,
+                      ]}
+                    >
                       <Text style={styles.tooltipTitle}>{client.clientName}</Text>
                       <Text style={styles.tooltipText}>Charges: {formatCurrency(billedVal)}</Text>
                       <Text style={[styles.tooltipText, { color: '#22C55E' }]}>
@@ -137,7 +155,8 @@ export default function ChargesVsCollectedChart({ clientRevenue = [] }) {
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    minWidth: 320,
+    minWidth: 300,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -203,7 +222,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.mono,
     fontSize: 10,
     color: colors.inkFaint,
-    width: 46,
+    width: 58,
     textAlign: 'right',
     paddingRight: 8,
   },
@@ -218,7 +237,7 @@ const styles = StyleSheet.create({
   },
   barsContainer: {
     position: 'absolute',
-    left: 50,
+    left: 62,
     right: 12,
     top: 0,
     bottom: 0,
@@ -228,6 +247,8 @@ const styles = StyleSheet.create({
   },
   clientGroup: {
     flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 2,
     alignItems: 'center',
     height: '100%',
     justifyContent: 'flex-end',
@@ -241,12 +262,15 @@ const styles = StyleSheet.create({
     gap: 3,
     height: 216,
     width: '100%',
+    maxWidth: 52,
   },
   barSlot: {
+    flex: 1,
+    maxWidth: 24,
+    minWidth: 6,
     height: '100%',
     justifyContent: 'flex-end',
     alignItems: 'center',
-    width: 24,
   },
   bar: {
     width: '100%',
@@ -266,6 +290,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 6,
     textAlign: 'center',
+    maxWidth: '100%',
   },
   tooltip: {
     position: 'absolute',
@@ -279,6 +304,12 @@ const styles = StyleSheet.create({
     shadowColor: '#000',
     shadowOpacity: 0.15,
     shadowRadius: 6,
+  },
+  tooltipLeft: {
+    left: 0,
+  },
+  tooltipRight: {
+    right: 0,
   },
   tooltipTitle: {
     fontFamily: fonts.sans,

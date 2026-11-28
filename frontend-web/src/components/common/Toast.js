@@ -29,13 +29,17 @@ const styles = StyleSheet.create({
   container: {
     position: 'absolute',
     bottom: 24,
+    left: 24,
     right: 24,
+    alignItems: 'flex-end',
+    pointerEvents: 'box-none',
     zIndex: 9999,
   },
   toast: {
     backgroundColor: '#111111',
     flexDirection: 'row',
     alignItems: 'center',
+    maxWidth: '100%',
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: radius.sm,
@@ -55,5 +59,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '600',
+    flexShrink: 1,
+    minWidth: 0,
   },
 });

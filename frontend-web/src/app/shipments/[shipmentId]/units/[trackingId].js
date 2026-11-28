@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, StyleSheet, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import AppShell from '../../../../components/layout/AppShell';
 import Card from '../../../../components/common/Card';
@@ -18,6 +18,8 @@ const displayTrackingStatus = (status) =>
 export default function ParcelUnitDetailScreen() {
   const router = useRouter();
   const { shipmentId, trackingId } = useLocalSearchParams();
+  const { width } = useWindowDimensions();
+  const isStacked = width < 1024;
   const [unit, setUnit] = useState(null);
   const [shipment, setShipment] = useState(null);
   const [printModalVisible, setPrintModalVisible] = useState(false);
@@ -115,7 +117,7 @@ export default function ParcelUnitDetailScreen() {
 
       {/* Header Row */}
       <View style={styles.headerRow}>
-        <View>
+        <View style={styles.headerLeft}>
           <Text style={styles.eyebrow}>
             {unit.trackingId} | PACKAGE {unit.packageIndex} OF {unit.packageCount}
           </Text>
@@ -138,7 +140,7 @@ export default function ParcelUnitDetailScreen() {
         </View>
       </View>
 
-      <View style={styles.row}>
+      <View style={[styles.row, isStacked && styles.rowStacked]}>
         {/* Left Column: Metadata & Tracking History */}
         <View style={styles.mainCol}>
           {unit.lossHistory?.length > 0 && (
@@ -241,7 +243,7 @@ export default function ParcelUnitDetailScreen() {
         </View>
 
         {/* Right Column: High-Contrast 2D QR Code & Label Printing Card */}
-        <View style={styles.sideCol}>
+        <View style={[styles.sideCol, isStacked && styles.sideColStacked]}>
           {/* QR Label Card */}
           <View style={styles.qrCard}>
             <Text style={styles.qrBrand}>TNL LOGISTICS</Text>
@@ -343,7 +345,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
+    flexWrap: 'wrap',
+    gap: spacing.md,
     marginBottom: spacing.lg,
+  },
+  headerLeft: {
+    flex: 1,
+    minWidth: 200,
   },
   eyebrow: {
     fontFamily: fonts.mono,
@@ -371,19 +379,26 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     alignItems: 'flex-start',
   },
+  rowStacked: {
+    flexDirection: 'column',
+  },
   mainCol: {
     flex: 1,
-    minWidth: 280,
+    minWidth: 0,
+    width: '100%',
   },
   cardSpacing: {
     marginBottom: spacing.lg,
   },
   gridRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
     justifyContent: 'space-between',
   },
   gridCol: {
     flex: 1,
+    minWidth: 150,
   },
   fieldLabel: {
     ...type.label,
@@ -458,6 +473,7 @@ const styles = StyleSheet.create({
   eventTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   eventTitle: {
@@ -493,6 +509,10 @@ const styles = StyleSheet.create({
   sideCol: {
     width: 280,
     gap: spacing.sm,
+  },
+  sideColStacked: {
+    width: '100%',
+    maxWidth: 380,
   },
   qrCard: {
     backgroundColor: '#FFFFFF',
@@ -557,6 +577,8 @@ const styles = StyleSheet.create({
   },
   printDetailsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     justifyContent: 'space-between',
     alignItems: 'flex-start',
   },

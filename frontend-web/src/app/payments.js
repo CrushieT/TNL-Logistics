@@ -178,11 +178,15 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     marginBottom: spacing.xl,
   },
   headerLeft: {
+    flex: 1,
+    minWidth: 200,
     gap: 4,
   },
   eyebrow: {
@@ -224,5 +228,6 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '800',
     color: '#DC2626',
+    fontVariant: ['tabular-nums'],
   },
 });

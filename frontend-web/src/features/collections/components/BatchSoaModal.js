@@ -138,6 +138,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     width: '100%',
     maxWidth: 480,
+    maxHeight: '90%',
     shadowColor: '#000000',
     shadowOpacity: 0.15,
     shadowRadius: 16,
@@ -145,6 +146,8 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 24,
@@ -191,6 +194,8 @@ const styles = StyleSheet.create({
   },
   summaryRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'space-between',
     borderBottomWidth: 1,
@@ -221,6 +226,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'flex-end',
     gap: 10,

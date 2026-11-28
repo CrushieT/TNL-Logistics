@@ -940,6 +940,8 @@ const styles = StyleSheet.create({
   },
   bankDetailRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
     alignItems: 'baseline',
   },
   bankDetailLabel: {
@@ -969,12 +971,14 @@ const styles = StyleSheet.create({
   },
   signatureRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     gap: 28,
   },
   sigCol: {
     flex: 1,
+    minWidth: 160,
     alignItems: 'center',
   },
   sigNameWrap: {
@@ -1005,6 +1009,8 @@ const styles = StyleSheet.create({
 
   pageFootnoteRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
     justifyContent: 'space-between',
     alignItems: 'center',
     borderTopWidth: 1,

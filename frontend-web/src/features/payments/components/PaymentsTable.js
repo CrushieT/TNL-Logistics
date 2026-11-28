@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import StatusBadge from '../../../components/common/StatusBadge';
 import Button from '../../../components/common/Button';
 import { colors, fonts, spacing, radius } from '../../../theme';
@@ -35,6 +35,8 @@ export default function PaymentsTable({
 
   return (
     <View style={styles.table}>
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+        <View style={styles.tableInner}>
       {/* Header Row */}
       <View style={styles.headerRow}>
         {COLUMNS.map((col) => (
@@ -178,6 +180,8 @@ export default function PaymentsTable({
           );
         })
       )}
+        </View>
+      </ScrollView>
 
       {/* Pagination Footer */}
       <View style={styles.paginationFooter}>
@@ -247,6 +251,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     overflow: 'hidden',
   },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 900,
+  },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -283,6 +294,7 @@ const styles = StyleSheet.create({
   },
   cell: {
     justifyContent: 'center',
+    minWidth: 0,
   },
   shipmentId: {
     fontFamily: fonts.mono,
@@ -421,6 +433,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     backgroundColor: '#FAF9F5',

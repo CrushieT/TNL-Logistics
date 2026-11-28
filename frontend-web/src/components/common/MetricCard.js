@@ -22,7 +22,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     padding: spacing.lg,
-    minWidth: 160,
+    minWidth: 195,
+    maxWidth: '100%',
   },
   cardEmphasis: {
     backgroundColor: colors.black,
@@ -33,11 +34,15 @@ const styles = StyleSheet.create({
   },
   value: {
     fontFamily: fonts.sans,
-    fontSize: 30,
+    fontSize: 28,
     fontWeight: '800',
     color: colors.ink,
     letterSpacing: -0.5,
     marginTop: spacing.xs,
+    fontVariant: ['tabular-nums'],
+    minWidth: 0,
+    flexShrink: 1,
+    overflowWrap: 'anywhere',
   },
   valueEmphasis: {
     color: '#FFFFFF',
@@ -47,6 +52,8 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.inkFaint,
     marginTop: 3,
+    minWidth: 0,
+    flexShrink: 1,
   },
   sublabelEmphasis: {
     color: '#B9B9B9',

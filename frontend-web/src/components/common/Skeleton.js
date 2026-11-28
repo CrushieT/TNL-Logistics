@@ -178,7 +178,8 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.md,
     padding: spacing.lg,
-    minWidth: 160,
+    minWidth: 195,
+    maxWidth: '100%',
   },
   metricCardEmphasis: {
     backgroundColor: colors.black,
@@ -211,6 +212,7 @@ const styles = StyleSheet.create({
   },
   activityContent: {
     flex: 1,
+    minWidth: 0,
   },
   rowDivider: {
     borderBottomWidth: 1,
@@ -223,6 +225,7 @@ const styles = StyleSheet.create({
   },
   tableCol: {
     flex: 1,
+    minWidth: 0,
     paddingHorizontal: 4,
   },
   kpiContainer: {
@@ -233,7 +236,8 @@ const styles = StyleSheet.create({
   },
   kpiCard: {
     flex: 1,
-    minWidth: 160,
+    minWidth: 200,
+    maxWidth: '100%',
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,

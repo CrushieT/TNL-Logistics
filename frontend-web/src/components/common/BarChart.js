@@ -31,7 +31,7 @@ export default function BarChart({ data, height = 130, maxValue }) {
         <Text style={styles.axisLabelLeft}>0</Text>
         <View style={styles.labelsContainer}>
           {data.map((d) => (
-            <Text key={d.label} style={styles.axisLabel}>
+            <Text key={d.label} style={styles.axisLabel} numberOfLines={1}>
               {d.label}
             </Text>
           ))}
@@ -68,12 +68,16 @@ const styles = StyleSheet.create({
   },
   barCol: {
     flex: 1,
+    minWidth: 0,
     alignItems: 'center',
     justifyContent: 'flex-end',
     height: '100%',
+    paddingHorizontal: 2,
   },
   bar: {
-    width: 22,
+    width: '60%',
+    maxWidth: 22,
+    minWidth: 6,
     backgroundColor: colors.black,
   },
   axisRow: {
@@ -90,11 +94,13 @@ const styles = StyleSheet.create({
   },
   labelsContainer: {
     flex: 1,
+    minWidth: 0,
     flexDirection: 'row',
     justifyContent: 'space-around',
   },
   axisLabel: {
     flex: 1,
+    minWidth: 0,
     textAlign: 'center',
     fontFamily: fonts.mono,
     fontSize: 10.5,

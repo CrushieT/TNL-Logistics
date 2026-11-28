@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, useWindowDimensions } from 'react-native';
 import { colors, fonts } from '../../../theme';
 
 export default function ReportsKpiBar({ kpis, loading }) {
+  const { width } = useWindowDimensions();
+  const isCompact = width < 1360;
   const formatCurrency = (val) => {
     if (val == null) return '₱0.00';
     return `₱${Number(val).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -46,7 +48,7 @@ export default function ReportsKpiBar({ kpis, loading }) {
       {cards.map((card, idx) => (
         <View key={idx} style={styles.card}>
           <Text style={styles.label}>{card.label}</Text>
-          <Text style={[styles.value, { color: card.accentColor }]}>
+          <Text style={[styles.value, isCompact && styles.valueCompact, { color: card.accentColor }]}>
             {loading && !kpis ? '-' : card.value}
           </Text>
           <Text style={styles.sublabel}>{card.sublabel}</Text>
@@ -65,7 +67,8 @@ const styles = StyleSheet.create({
   },
   card: {
     flex: 1,
-    minWidth: 160,
+    minWidth: 200,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -83,14 +86,23 @@ const styles = StyleSheet.create({
   },
   value: {
     fontFamily: fonts.mono,
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: '800',
     color: colors.ink,
     marginBottom: 4,
+    fontVariant: ['tabular-nums'],
+    minWidth: 0,
+    flexShrink: 1,
+    overflowWrap: 'anywhere',
+  },
+  valueCompact: {
+    fontSize: 19,
   },
   sublabel: {
     fontFamily: fonts.sans,
     fontSize: 11,
     color: colors.inkSoft,
+    minWidth: 0,
+    flexShrink: 1,
   },
 });

@@ -159,6 +159,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: colors.ink,
     flex: 1,
+    minWidth: 0,
   },
   caret: {
     fontFamily: fonts.mono,
@@ -213,6 +214,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.ink,
     flex: 1,
+    minWidth: 0,
   },
   menuItemTextSelected: {
     fontWeight: '700',
