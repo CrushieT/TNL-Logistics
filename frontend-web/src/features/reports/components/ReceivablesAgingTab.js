@@ -69,7 +69,7 @@ export default function ReceivablesAgingTab({ receivablesAging = [], dateRangeSt
       {/* Top Debtor Callout Banner */}
       {topDebtor && (
         <View style={styles.topDebtorBanner}>
-          <View>
+          <View style={styles.topDebtorCopy}>
             <Text style={styles.topDebtorLabel}>LARGEST OUTSTANDING EXPOSURE</Text>
             <Text style={styles.topDebtorName}>{topDebtor.clientName}</Text>
           </View>
@@ -190,7 +190,8 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    minWidth: 260,
+    minWidth: 200,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -250,6 +251,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
   },
+  topDebtorCopy: {
+    flex: 1,
+    minWidth: 180,
+  },
   topDebtorLabel: {
     fontFamily: fonts.mono,
     fontSize: 10,
@@ -265,13 +270,14 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   topDebtorAmountBlock: {
-    alignItems: 'flex-end',
+    alignItems: 'flex-start',
   },
   topDebtorAmount: {
     fontFamily: fonts.mono,
     fontSize: 18,
     fontWeight: '800',
     color: colors.accent,
+    fontVariant: ['tabular-nums'],
   },
   topDebtorSub: {
     fontFamily: fonts.sans,

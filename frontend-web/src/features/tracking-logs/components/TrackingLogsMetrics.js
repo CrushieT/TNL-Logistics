@@ -51,7 +51,8 @@ const styles = StyleSheet.create({
   },
   metricCard: {
     flex: 1,
-    minWidth: 140,
+    minWidth: 175,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -72,5 +73,8 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '800',
     color: colors.ink,
+    fontVariant: ['tabular-nums'],
+    minWidth: 0,
+    flexShrink: 1,
   },
 });

@@ -25,7 +25,7 @@ export default function ReportsHeader({
     <View style={styles.container}>
       {/* Title & Eyebrow */}
       <View style={styles.titleRow}>
-        <View>
+        <View style={styles.titleBlock}>
           <Text style={styles.eyebrow}>ADMINISTRATION</Text>
           <View style={styles.headingWithLive}>
             <Text style={styles.title}>Reports</Text>
@@ -111,6 +111,10 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 12,
   },
+  titleBlock: {
+    flex: 1,
+    minWidth: 180,
+  },
   eyebrow: {
     fontFamily: fonts.sans,
     fontSize: 11,
@@ -123,6 +127,7 @@ const styles = StyleSheet.create({
   headingWithLive: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 12,
   },
   title: {
@@ -215,7 +220,9 @@ const styles = StyleSheet.create({
   dateInputsContainer: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
+    maxWidth: '100%',
   },
   dateInputWrapper: {
     flexDirection: 'row',

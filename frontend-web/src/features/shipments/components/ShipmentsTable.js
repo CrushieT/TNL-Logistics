@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, Platform } from 'react-native';
 import StatusBadge from '../../../components/common/StatusBadge';
 import Button from '../../../components/common/Button';
 import { colors, fonts, spacing, radius } from '../../../theme';
@@ -29,6 +29,8 @@ export default function ShipmentsTable({
 }) {
   return (
     <View style={styles.table}>
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+        <View style={styles.tableInner}>
       {/* Header Row */}
       <View style={styles.headerRow}>
         {COLUMNS.map((col) => (
@@ -96,6 +98,8 @@ export default function ShipmentsTable({
           </View>
         ))
       )}
+        </View>
+      </ScrollView>
 
       {/* Pagination Footer */}
       <View style={styles.paginationFooter}>
@@ -166,6 +170,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     overflow: 'hidden',
+  },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 960,
   },
   headerRow: {
     flexDirection: 'row',

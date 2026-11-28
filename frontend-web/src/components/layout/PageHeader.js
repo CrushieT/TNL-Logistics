@@ -5,7 +5,7 @@ import { colors, fonts, spacing, type } from '../../theme';
 export default function PageHeader({ eyebrow, title, right, style }) {
   return (
     <View style={[styles.header, style]}>
-      <View>
+      <View style={styles.left}>
         {eyebrow ? <Text style={type.eyebrow}>{eyebrow}</Text> : null}
         <Text style={[type.h1, styles.title]}>{title}</Text>
       </View>
@@ -24,10 +24,17 @@ const styles = StyleSheet.create({
     gap: spacing.md,
     zIndex: 100,
   },
+  left: {
+    flex: 1,
+    minWidth: 200,
+  },
   title: {
     marginTop: 4,
   },
   right: {
     zIndex: 100,
+    maxWidth: '100%',
+    minWidth: 0,
+    flexShrink: 1,
   },
 });

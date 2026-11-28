@@ -93,7 +93,8 @@ export default function CollectionCycleSummaryCard({ collectionSummary }) {
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    minWidth: 320,
+    minWidth: 300,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -115,6 +116,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1.1,
     color: colors.inkFaint,
     textTransform: 'uppercase',
+    flexShrink: 1,
+    minWidth: 0,
   },
   linkText: {
     fontFamily: fonts.sans,
@@ -127,6 +130,7 @@ const styles = StyleSheet.create({
   },
   tableHeaderRow: {
     flexDirection: 'row',
+    gap: 8,
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#EEEEEE',
@@ -144,19 +148,23 @@ const styles = StyleSheet.create({
   },
   clientCol: {
     flex: 3,
+    minWidth: 0,
     textAlign: 'left',
   },
   shipmentsCol: {
-    flex: 1.5,
+    flex: 1.3,
+    minWidth: 0,
     textAlign: 'center',
   },
   outstandingCol: {
     flex: 2,
+    minWidth: 0,
     textAlign: 'right',
   },
   tableRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#F5F5F3',
@@ -182,6 +190,7 @@ const styles = StyleSheet.create({
   totalRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     paddingVertical: 14,
     borderTopWidth: 1.5,
     borderTopColor: colors.borderStrong,

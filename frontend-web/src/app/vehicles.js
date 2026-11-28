@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   Pressable,
+  ScrollView,
   StyleSheet,
   Platform,
 } from 'react-native';
@@ -212,6 +213,8 @@ export default function VehiclesScreen() {
 
       {/* Vehicles Table */}
       <View style={styles.table}>
+        <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+          <View style={styles.tableInner}>
         {/* Table Header */}
         <View style={styles.tableHeaderRow}>
           <Text style={[styles.headerCell, { flex: 1.1 }]}>VEHICLE ID</Text>
@@ -273,6 +276,8 @@ export default function VehiclesScreen() {
             </View>
           ))
         )}
+          </View>
+        </ScrollView>
 
         {/* Pagination Footer matching Shipments format */}
         <View style={styles.paginationFooter}>
@@ -469,7 +474,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    minWidth: 280,
+    minWidth: 200,
     flex: 1,
     maxWidth: 380,
     backgroundColor: '#FFFFFF',
@@ -521,6 +526,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radius.sm,
     overflow: 'hidden',
+  },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 940,
   },
   tableHeaderRow: {
     flexDirection: 'row',

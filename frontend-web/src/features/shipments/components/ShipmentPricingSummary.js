@@ -281,6 +281,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.ink,
     letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
   },
   totalFormula: {
     fontFamily: fonts.sans,
@@ -346,6 +347,8 @@ const styles = StyleSheet.create({
   },
   shippingFeeHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 4,

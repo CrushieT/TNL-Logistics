@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
 import { colors, fonts, spacing, radius, collectionStyles } from '../../../theme';
 import { formatCurrency } from '../utils/collectionsUtils';
 import { TableRowSkeleton } from '../../../components/common/Skeleton';
@@ -64,6 +64,8 @@ export default function WeeklyCollectionsTable({
 
   return (
     <View style={styles.card}>
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+        <View style={styles.tableInner}>
       {/* Table Header */}
       <View style={styles.tableHeader}>
         <Text style={[styles.thCell, { flex: 2.2 }]}>CLIENT</Text>
@@ -94,7 +96,7 @@ export default function WeeklyCollectionsTable({
             ]}
           >
             {/* Client Info */}
-            <View style={{ flex: 2.2 }}>
+            <View style={{ flex: 2.2, minWidth: 0, paddingRight: 8 }}>
               <View style={styles.clientTitleRow}>
                 <Text style={styles.clientNameText} numberOfLines={1}>
                   {item.clientName || 'Client'}
@@ -214,6 +216,8 @@ export default function WeeklyCollectionsTable({
           </View>
         );
       })}
+        </View>
+      </ScrollView>
     </View>
   );
 }
@@ -228,6 +232,13 @@ const styles = StyleSheet.create({
     minHeight: 380,
     zIndex: 1,
     position: 'relative',
+  },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 980,
   },
   loadingContainer: {
     minHeight: 280,
@@ -291,6 +302,7 @@ const styles = StyleSheet.create({
   clientTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 6,
   },
   clientNameText: {
@@ -298,6 +310,8 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: colors.ink,
+    flexShrink: 1,
+    minWidth: 0,
   },
   codeBadge: {
     backgroundColor: '#FAF9F5',

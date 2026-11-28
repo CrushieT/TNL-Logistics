@@ -155,7 +155,8 @@ const styles = StyleSheet.create({
   },
   mainCard: {
     flex: 1,
-    minWidth: 280,
+    minWidth: 0,
+    width: '100%',
   },
   summaryGrid: {
     flexDirection: 'row',
@@ -198,6 +199,8 @@ const styles = StyleSheet.create({
   },
   unitRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: spacing.md,
@@ -213,6 +216,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.ink,
     flex: 1.2,
+    minWidth: 140,
   },
   unitPackage: {
     fontFamily: fonts.sans,
@@ -233,6 +237,7 @@ const styles = StyleSheet.create({
   },
   sideCol: {
     width: 340,
+    maxWidth: '100%',
   },
   sideColMobile: {
     width: '100%',

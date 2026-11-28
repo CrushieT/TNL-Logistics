@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   Pressable,
+  ScrollView,
   StyleSheet,
   Platform,
 } from 'react-native';
@@ -205,6 +206,8 @@ export default function ClientsScreen() {
 
       {/* Clients Table */}
       <View style={styles.table}>
+        <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+          <View style={styles.tableInner}>
         {/* Table Header */}
         <View style={styles.tableHeaderRow}>
           <Text style={[styles.headerCell, { flex: 0.9 }]}>CLIENT ID</Text>
@@ -212,9 +215,9 @@ export default function ClientsScreen() {
           <Text style={[styles.headerCell, { flex: 1.3 }]}>TIER</Text>
           <Text style={[styles.headerCell, { flex: 1.3 }]}>CONTACT</Text>
           <Text style={[styles.headerCell, { flex: 0.9, textAlign: 'center' }]}>SHIPMENTS</Text>
-          <Text style={[styles.headerCell, { flex: 1.2, textAlign: 'right' }]}>TOTAL CHARGES</Text>
-          <Text style={[styles.headerCell, { flex: 1.0, textAlign: 'right' }]}>PAID</Text>
-          <Text style={[styles.headerCell, { flex: 1.2, textAlign: 'right' }]}>OUTSTANDING</Text>
+          <Text style={[styles.headerCell, styles.financialCell, { flex: 1.35, minWidth: 140 }]}>TOTAL CHARGES</Text>
+          <Text style={[styles.headerCell, styles.financialCell, { flex: 1.35, minWidth: 140 }]}>PAID</Text>
+          <Text style={[styles.headerCell, styles.financialCell, { flex: 1.35, minWidth: 140 }]}>OUTSTANDING</Text>
           <Text style={[styles.headerCell, { flex: 1.5, textAlign: 'right' }]}>ACTIONS</Text>
         </View>
 
@@ -262,17 +265,18 @@ export default function ClientsScreen() {
 
                 <Text style={[styles.cell, { flex: 1.3 }]}>{c.contactNumber || '-'}</Text>
                 <Text style={[styles.cellCenterMono, { flex: 0.9 }]}>{c.totalShipments || 0}</Text>
-                <Text style={[styles.cellRightMono, { flex: 1.2 }]}>
+                <Text style={[styles.cellRightMono, styles.financialCell, { flex: 1.35, minWidth: 140 }]}>
                   ₱{Number(c.totalCharges || 0).toLocaleString()}
                 </Text>
-                <Text style={[styles.paidRightMono, { flex: 1.0 }]}>
+                <Text style={[styles.paidRightMono, styles.financialCell, { flex: 1.35, minWidth: 140 }]}>
                   ₱{Number(c.totalPaid || 0).toLocaleString()}
                 </Text>
                 <Text
                   style={[
                     styles.cellRightMono,
+                    styles.financialCell,
                     hasBalance ? styles.outstandingDue : styles.outstandingZero,
-                    { flex: 1.2 },
+                    { flex: 1.35, minWidth: 140 },
                   ]}
                 >
                   ₱{Number(c.outstandingBalance || 0).toLocaleString()}
@@ -302,6 +306,8 @@ export default function ClientsScreen() {
             );
           })
         )}
+          </View>
+        </ScrollView>
 
         {/* Pagination Footer matching Shipments format */}
         <View style={styles.paginationFooter}>
@@ -480,7 +486,7 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    minWidth: 260,
+    minWidth: 200,
     flex: 1,
     maxWidth: 340,
     backgroundColor: '#FFFFFF',
@@ -533,6 +539,13 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     overflow: 'hidden',
   },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 1120,
+  },
   tableHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -572,6 +585,8 @@ const styles = StyleSheet.create({
   },
   nameCol: {
     gap: 2,
+    minWidth: 0,
+    paddingRight: 8,
   },
   nameRow: {
     flexDirection: 'row',
@@ -582,6 +597,8 @@ const styles = StyleSheet.create({
   tierCol: {
     justifyContent: 'center',
     alignItems: 'flex-start',
+    minWidth: 0,
+    paddingRight: 8,
   },
   vipBadge: {
     backgroundColor: colors.warningSoft,
@@ -635,6 +652,10 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: 'center',
   },
+  financialCell: {
+    paddingHorizontal: 12,
+    fontVariant: ['tabular-nums'],
+  },
   cellRightMono: {
     fontFamily: fonts.mono,
     fontSize: 14,
@@ -645,7 +666,8 @@ const styles = StyleSheet.create({
   paidRightMono: {
     fontFamily: fonts.mono,
     fontSize: 14,
-    color: colors.inkSoft,
+    fontWeight: '700',
+    color: '#15803D',
     textAlign: 'right',
   },
   outstandingDue: {

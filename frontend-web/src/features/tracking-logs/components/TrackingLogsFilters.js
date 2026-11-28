@@ -79,11 +79,13 @@ const styles = StyleSheet.create({
   },
   topRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
     alignItems: 'center',
   },
   searchBox: {
     flex: 1,
+    minWidth: 200,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#FFFFFF',

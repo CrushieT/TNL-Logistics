@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
+import { View, Text, Pressable, ScrollView, StyleSheet, ActivityIndicator, useWindowDimensions } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import AppShell from '../../../components/layout/AppShell';
 import Card from '../../../components/common/Card';
@@ -18,6 +18,8 @@ import { clearSectionRoute } from '../../../services/navigation/navigationState.
 export default function ShipmentDetailScreen() {
   const router = useRouter();
   const { shipmentId } = useLocalSearchParams();
+  const { width } = useWindowDimensions();
+  const isStacked = width < 1080;
   const [shipment, setShipment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [printModalVisible, setPrintModalVisible] = useState(false);
@@ -115,7 +117,7 @@ export default function ShipmentDetailScreen() {
 
       {/* Header Row */}
       <View style={styles.headerRow}>
-        <View>
+        <View style={styles.headerLeft}>
           <Text style={styles.eyebrow}>
             {shipment.shipmentId} | {(shipment.origin || 'DESKTOP OFFICE').toUpperCase()}
           </Text>
@@ -127,7 +129,7 @@ export default function ShipmentDetailScreen() {
         </View>
       </View>
 
-      <View style={styles.row}>
+      <View style={[styles.row, isStacked && styles.rowStacked]}>
         {/* Left Column: Shipment Transaction Details & Parcel Units */}
         <View style={styles.mainCol}>
           {/* Card 1: Shipment / Transaction */}
@@ -226,44 +228,52 @@ export default function ShipmentDetailScreen() {
             }
           >
             <View style={styles.unitsTable}>
-              <View style={styles.unitsHeaderRow}>
-                <Text style={[styles.unitsHeaderCell, { flex: 1 }]}>PACKAGE</Text>
-                <Text style={[styles.unitsHeaderCell, { flex: 1.6 }]}>TRACKING ID</Text>
-                <Text style={[styles.unitsHeaderCell, { flex: 1.2 }]}>STATUS</Text>
-                <Text style={[styles.unitsHeaderCell, { flex: 1 }]}>VEHICLE</Text>
-                <Text style={[styles.unitsHeaderCell, styles.unitActions]} />
-              </View>
-              {shipment.units?.map((u, idx) => (
-                <View
-                  key={u.trackingId}
-                  style={[styles.unitRow, idx !== shipment.units.length - 1 && styles.unitDivider]}
-                >
-                  <Text style={[styles.unitCell, { flex: 1 }]}>
-                    Package {u.packageIndex} of {u.packageCount}
-                  </Text>
-                  <Text style={[styles.unitCellStrong, { flex: 1.6 }]}>{u.trackingId}</Text>
-                  <View style={{ flex: 1.2 }}>
-                    <StatusBadge value={u.lost ? 'Lost' : u.status} kind="status" />
-                    {u.lost && <Text style={styles.lastConfirmedStatus}>Last confirmed: {u.status}</Text>}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                contentContainerStyle={styles.unitsScrollContent}
+              >
+                <View style={styles.unitsTableInner}>
+                  <View style={styles.unitsHeaderRow}>
+                    <Text style={[styles.unitsHeaderCell, { flex: 1 }]}>PACKAGE</Text>
+                    <Text style={[styles.unitsHeaderCell, { flex: 1.6 }]}>TRACKING ID</Text>
+                    <Text style={[styles.unitsHeaderCell, { flex: 1.2 }]}>STATUS</Text>
+                    <Text style={[styles.unitsHeaderCell, { flex: 1 }]}>VEHICLE</Text>
+                    <Text style={[styles.unitsHeaderCell, styles.unitActions]} />
                   </View>
-                  <Text style={[styles.unitCell, styles.unitVehicle]}>
-                    {u.lost ? '—' : u.displayVehiclePlate?.trim() || u.displayVehicleId || '—'}
-                  </Text>
-                  <View style={styles.unitActions}>
-                    <Pressable onPress={() => router.push(`/shipments/${shipmentId}/units/${u.trackingId}`)}>
-                      <Text style={styles.unitLinkDark}>View</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setInitialPrintTrackingId(u.trackingId);
-                        setPrintModalVisible(true);
-                      }}
+                  {shipment.units?.map((u, idx) => (
+                    <View
+                      key={u.trackingId}
+                      style={[styles.unitRow, idx !== shipment.units.length - 1 && styles.unitDivider]}
                     >
-                      <Text style={styles.unitLinkOrange}>Reprint</Text>
-                    </Pressable>
-                  </View>
+                      <Text style={[styles.unitCell, { flex: 1 }]}>
+                        Package {u.packageIndex} of {u.packageCount}
+                      </Text>
+                      <Text style={[styles.unitCellStrong, { flex: 1.6 }]}>{u.trackingId}</Text>
+                      <View style={{ flex: 1.2 }}>
+                        <StatusBadge value={u.lost ? 'Lost' : u.status} kind="status" />
+                        {u.lost && <Text style={styles.lastConfirmedStatus}>Last confirmed: {u.status}</Text>}
+                      </View>
+                      <Text style={[styles.unitCell, styles.unitVehicle]}>
+                        {u.lost ? '—' : u.displayVehiclePlate?.trim() || u.displayVehicleId || '—'}
+                      </Text>
+                      <View style={styles.unitActions}>
+                        <Pressable onPress={() => router.push(`/shipments/${shipmentId}/units/${u.trackingId}`)}>
+                          <Text style={styles.unitLinkDark}>View</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setInitialPrintTrackingId(u.trackingId);
+                            setPrintModalVisible(true);
+                          }}
+                        >
+                          <Text style={styles.unitLinkOrange}>Reprint</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ))}
                 </View>
-              ))}
+              </ScrollView>
             </View>
             <Text style={styles.footnote}>
               Each unit is individually trackable with its own unique QR. Reprints reuse the same Tracking ID + QR (never a new parcel).
@@ -272,7 +282,7 @@ export default function ShipmentDetailScreen() {
         </View>
 
         {/* Right Column: Live Label Preview, Payment Card & Waybill Card */}
-        <View style={styles.sideCol}>
+        <View style={[styles.sideCol, isStacked && styles.sideColStacked]}>
           {firstUnit && (
             <LabelPreview
               trackingId={firstUnit.trackingId}
@@ -438,7 +448,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    flexWrap: 'wrap',
+    gap: spacing.md,
     marginBottom: spacing.xl,
+  },
+  headerLeft: {
+    flex: 1,
+    minWidth: 200,
   },
   eyebrow: {
     fontFamily: fonts.mono,
@@ -465,22 +481,33 @@ const styles = StyleSheet.create({
     gap: spacing.xl,
     alignItems: 'flex-start',
   },
+  rowStacked: {
+    flexDirection: 'column',
+  },
   mainCol: {
     flex: 1,
+    minWidth: 0,
+    width: '100%',
   },
   sideCol: {
     width: 320,
+  },
+  sideColStacked: {
+    width: '100%',
+    maxWidth: 420,
   },
   cardSpacing: {
     marginBottom: spacing.xl,
   },
   gridRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     gap: spacing.lg,
   },
   gridCol: {
     flex: 1,
+    minWidth: 160,
   },
   fieldLabel: {
     ...type.label,
@@ -518,6 +545,7 @@ const styles = StyleSheet.create({
   },
   metricsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     borderTopWidth: 1,
     borderTopColor: colors.border,
     paddingTop: spacing.lg,
@@ -526,6 +554,7 @@ const styles = StyleSheet.create({
   },
   metricItem: {
     flex: 1,
+    minWidth: 130,
   },
   metricLabel: {
     ...type.label,
@@ -558,6 +587,13 @@ const styles = StyleSheet.create({
   unitsTable: {
     marginTop: spacing.sm,
     marginBottom: spacing.md,
+  },
+  unitsScrollContent: {
+    flexGrow: 1,
+  },
+  unitsTableInner: {
+    flex: 1,
+    minWidth: 560,
   },
   unitsHeaderRow: {
     flexDirection: 'row',

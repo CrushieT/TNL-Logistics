@@ -8,7 +8,7 @@ export default function Card({ title, right, children, style, bodyStyle }) {
       {title || right ? (
         <View style={styles.header}>
           {title ? <Text style={styles.title}>{title}</Text> : <View />}
-          {right ? <View>{right}</View> : null}
+          {right ? <View style={styles.right}>{right}</View> : null}
         </View>
       ) : null}
       <View style={[styles.body, bodyStyle]}>{children}</View>
@@ -28,6 +28,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
@@ -39,6 +41,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontSize: 11,
     letterSpacing: 0.9,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  right: {
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '100%',
   },
   body: {
     padding: spacing.lg,

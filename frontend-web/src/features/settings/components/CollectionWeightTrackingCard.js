@@ -147,6 +147,7 @@ const styles = StyleSheet.create({
   },
   divisorRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'flex-start',
     gap: spacing.md,
   },
@@ -156,6 +157,7 @@ const styles = StyleSheet.create({
   },
   previewFormulaWrap: {
     flex: 2,
+    minWidth: 200,
     marginTop: 26,
     paddingVertical: 9,
     paddingHorizontal: 12,

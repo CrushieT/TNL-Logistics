@@ -911,7 +911,8 @@ const styles = StyleSheet.create({
   },
   halfCard: {
     flex: 1,
-    minWidth: 280,
+    minWidth: 240,
+    maxWidth: '100%',
   },
   cardMobile: {
     width: '100%',
@@ -979,12 +980,13 @@ const styles = StyleSheet.create({
   },
   colHalf: {
     width: '47%',
-    minWidth: 240,
+    minWidth: 220,
+    maxWidth: '100%',
     flex: 1,
   },
   colFourth: {
     width: '23%',
-    minWidth: 180,
+    minWidth: 160,
     flex: 1,
   },
   dimensionsBox: {
@@ -1015,7 +1017,8 @@ const styles = StyleSheet.create({
   },
   metricsResultBox: {
     flex: 1.5,
-    minWidth: 260,
+    minWidth: 220,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -1048,6 +1051,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: colors.ink,
     textAlign: 'right',
+    fontVariant: ['tabular-nums'],
   },
   billableRow: {
     borderTopWidth: 1,
@@ -1117,6 +1121,7 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     color: colors.ink,
     letterSpacing: -0.5,
+    fontVariant: ['tabular-nums'],
   },
   totalFormula: {
     fontFamily: fonts.sans,
@@ -1218,7 +1223,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     flex: 1,
-    minWidth: 260,
+    minWidth: 220,
+    maxWidth: '100%',
   },
   paidToggleLabels: {
     flex: 1,

@@ -53,6 +53,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: spacing.lg,
+    maxWidth: '100%',
   },
   ringInner: {
     backgroundColor: '#FFFFFF',
@@ -65,22 +66,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minWidth: 0,
   },
   swatch: {
     width: 9,
     height: 9,
     borderRadius: 2,
+    flexShrink: 0,
   },
   legendLabel: {
     fontFamily: fonts.mono,
     fontSize: 12.5,
     color: '#1A1A1A',
     flex: 1,
+    minWidth: 0,
   },
   legendValue: {
     fontFamily: fonts.mono,
     fontSize: 12.5,
     fontWeight: '700',
     color: '#1A1A1A',
+    flexShrink: 0,
   },
 });

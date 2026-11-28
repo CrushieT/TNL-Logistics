@@ -5,6 +5,7 @@ import {
   TextInput,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   ActivityIndicator,
   Platform,
@@ -152,7 +153,7 @@ export default function RegisterClientModal({ visible, clientToEdit, onClose, on
           ) : null}
 
           {/* Form Body */}
-          <View style={styles.body}>
+          <ScrollView style={styles.bodyScroll} contentContainerStyle={styles.body}>
             {/* Client ID Preview (if editing) */}
             {isEditing ? (
               <View style={styles.fieldGroup}>
@@ -334,7 +335,7 @@ export default function RegisterClientModal({ visible, clientToEdit, onClose, on
                 </View>
               ) : null}
             </View>
-          </View>
+          </ScrollView>
 
           {/* Footer Actions */}
           <View style={styles.footer}>
@@ -386,6 +387,7 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 520,
+    maxHeight: '90%',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -433,12 +435,16 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontWeight: '600',
   },
+  bodyScroll: {
+    flexShrink: 1,
+  },
   body: {
     padding: spacing.xl,
     gap: spacing.md,
   },
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   fieldGroup: {

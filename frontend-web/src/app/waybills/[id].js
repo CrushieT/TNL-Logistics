@@ -194,7 +194,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border, padding: spacing.md, gap: spacing.xs },
   lostSummaryItem: { backgroundColor: colors.dangerSoft, borderColor: colors.danger },
   summaryLabel: { fontFamily: fonts.sans, fontSize: 10, fontWeight: '800', letterSpacing: 0.8, color: colors.inkFaint },
-  summaryValue: { fontFamily: fonts.mono, fontSize: 22, fontWeight: '800', color: colors.ink },
+  summaryValue: { fontFamily: fonts.mono, fontSize: 22, fontWeight: '800', color: colors.ink, fontVariant: ['tabular-nums'], minWidth: 0 },
   lostSummaryText: { color: colors.danger },
   historyCard: { marginTop: spacing.lg },
   historyEvent: { borderLeftWidth: 3, borderLeftColor: colors.success, backgroundColor: colors.canvas,
@@ -230,7 +230,7 @@ const styles = StyleSheet.create({
     gap: spacing.lg,
     marginBottom: spacing.xl,
   },
-  headerCopy: { gap: 3 },
+  headerCopy: { flex: 1, minWidth: 220, gap: 3 },
   eyebrow: {
     fontFamily: fonts.mono,
     fontSize: 11.5,

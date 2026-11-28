@@ -316,12 +316,14 @@ const styles = StyleSheet.create({
   },
   leftColumn: {
     flex: 1,
-    minWidth: 320,
+    minWidth: 280,
+    maxWidth: '100%',
     gap: spacing.xl,
   },
   rightColumn: {
     flex: 1,
-    minWidth: 320,
+    minWidth: 280,
+    maxWidth: '100%',
   },
   successBanner: {
     backgroundColor: '#F0FDF4',

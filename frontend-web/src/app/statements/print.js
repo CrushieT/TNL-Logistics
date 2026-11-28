@@ -281,6 +281,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#2C2B29',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   backBtn: {

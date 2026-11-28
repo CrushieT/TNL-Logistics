@@ -198,7 +198,8 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    minWidth: 260,
+    minWidth: 200,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -355,7 +356,8 @@ const styles = StyleSheet.create({
   },
   breakdownCard: {
     flex: 1,
-    minWidth: 320,
+    minWidth: 280,
+    maxWidth: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: colors.border,
@@ -377,6 +379,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
     paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: '#F5F5F3',
@@ -384,7 +388,10 @@ const styles = StyleSheet.create({
   breakdownLabelRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
   },
   breakdownMethodName: {
     fontFamily: fonts.sans,
@@ -402,5 +409,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
     color: colors.ink,
+    fontVariant: ['tabular-nums'],
   },
 });

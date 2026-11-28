@@ -3,6 +3,7 @@ import {
   View,
   Text,
   Pressable,
+  ScrollView,
   StyleSheet,
   ActivityIndicator,
   Switch,
@@ -30,7 +31,7 @@ export default function ClientProfileScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams();
   const { width } = useWindowDimensions();
-  const isMobile = width < 900;
+  const isMobile = width < 1120;
 
   const [client, setClient] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -93,7 +94,7 @@ export default function ClientProfileScreen() {
 
   const handleBackToClients = () => {
     clearSectionRoute('/clients');
-    handleBackToClients();
+    router.push('/clients');
   };
 
   const handleDeactivateClient = async (clientId) => {
@@ -160,7 +161,7 @@ export default function ClientProfileScreen() {
       </Pressable>
 
       <View style={styles.headerRow}>
-        <View>
+        <View style={styles.headerLeft}>
           <View style={styles.eyebrowRow}>
             <Text style={styles.eyebrow}>{client.clientId}</Text>
             {client.ratePerKilo !== null && client.ratePerKilo !== undefined ? (
@@ -209,32 +210,36 @@ export default function ClientProfileScreen() {
               <Text style={styles.fieldValue}>{client.email || '-'}</Text>
             </View>
 
-            {/* Financial Rollup Metric Trio */}
+            {/* Financial Rollup Metric Ledger */}
             <View style={styles.financialMetricsBox}>
-              <View style={styles.metricItem}>
+              <View style={styles.metricRow}>
+                <Text style={styles.metricLabel}>TOTAL CHARGES</Text>
                 <Text style={styles.metricBigCharges}>
-                  ₱{Number(client.totalCharges || 0).toLocaleString()}
+                  ₱{Number(client.totalCharges || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.metricLabel}>Charges</Text>
               </View>
 
-              <View style={styles.metricItem}>
+              <View style={styles.metricDivider} />
+
+              <View style={styles.metricRow}>
+                <Text style={styles.metricLabel}>PAID</Text>
                 <Text style={styles.metricBigPaid}>
-                  ₱{Number(client.totalPaid || 0).toLocaleString()}
+                  ₱{Number(client.totalPaid || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.metricLabel}>Paid</Text>
               </View>
 
-              <View style={styles.metricItem}>
+              <View style={styles.metricDivider} />
+
+              <View style={styles.metricRow}>
+                <Text style={styles.metricLabel}>OUTSTANDING</Text>
                 <Text
                   style={[
                     styles.metricBigBalance,
                     Number(client.outstandingBalance || 0) > 0 ? styles.balanceDue : styles.balanceZero,
                   ]}
                 >
-                  ₱{Number(client.outstandingBalance || 0).toLocaleString()}
+                  ₱{Number(client.outstandingBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.metricLabel}>Balance</Text>
               </View>
             </View>
 
@@ -338,52 +343,57 @@ export default function ClientProfileScreen() {
                 <Text style={styles.emptyShipmentsText}>No shipments registered for this client yet.</Text>
               </View>
             ) : (
-              <View style={styles.shipmentsTable}>
-                {/* Header */}
-                <View style={styles.shipmentsHeaderRow}>
-                  <Text style={[styles.shipmentHeaderCell, { flex: 1.4 }]}>SHIPMENT</Text>
-                  <Text style={[styles.shipmentHeaderCell, { flex: 0.7, textAlign: 'center' }]}>QTY</Text>
-                  <Text style={[styles.shipmentHeaderCell, { flex: 1.5 }]}>STATUS</Text>
-                  <Text style={[styles.shipmentHeaderCell, { flex: 1.2 }]}>PAYMENT</Text>
-                  <Text style={[styles.shipmentHeaderCell, { flex: 1.1, textAlign: 'right' }]}>TOTAL</Text>
-                  <Text style={[styles.shipmentHeaderCell, { flex: 1.2, textAlign: 'right' }]}>BALANCE</Text>
-                </View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator
+                contentContainerStyle={styles.shipmentsScrollContent}
+              >
+                <View style={styles.shipmentsTableInner}>
+                  {/* Header */}
+                  <View style={styles.shipmentsHeaderRow}>
+                    <Text style={[styles.shipmentHeaderCell, { flex: 1.4 }]}>SHIPMENT</Text>
+                    <Text style={[styles.shipmentHeaderCell, { flex: 0.7, textAlign: 'center' }]}>QTY</Text>
+                    <Text style={[styles.shipmentHeaderCell, { flex: 1.5 }]}>STATUS</Text>
+                    <Text style={[styles.shipmentHeaderCell, { flex: 1.2 }]}>PAYMENT</Text>
+                    <Text style={[styles.shipmentHeaderCell, { flex: 1.1, textAlign: 'right' }]}>TOTAL</Text>
+                    <Text style={[styles.shipmentHeaderCell, { flex: 1.2, textAlign: 'right' }]}>BALANCE</Text>
+                  </View>
 
-                {/* Rows */}
-                {shipments.map((s, idx) => (
-                  <Pressable
-                    key={s.shipmentId}
-                    style={[
-                      styles.shipmentRow,
-                      idx !== shipments.length - 1 && styles.shipmentDivider,
-                    ]}
-                    onPress={() => router.push(`/shipments/${s.shipmentId}`)}
-                  >
-                    <Text style={[styles.cellMonoBold, { flex: 1.4 }]}>{s.shipmentId}</Text>
-                    <Text style={[styles.cellMonoCenter, { flex: 0.7 }]}>{s.quantity}</Text>
-                    <View style={{ flex: 1.5 }}>
-                      <StatusBadge value={s.status} kind="status" />
-                    </View>
-                    <View style={{ flex: 1.2 }}>
-                      <StatusBadge value={s.payment} kind="payment" />
-                    </View>
-                    <Text style={[styles.cellMonoRight, { flex: 1.1 }]}>
-                      ₱{Number(s.totalAmount || 0).toLocaleString()}
-                    </Text>
-                    <View style={[styles.balanceActionCell, { flex: 1.2 }]}>
-                      <Text
-                        style={[
-                          styles.cellMonoRight,
-                          Number(s.balance || 0) > 0 ? styles.balanceDue : styles.balanceZero,
-                        ]}
-                      >
-                        ₱{Number(s.balance || 0).toLocaleString()}
+                  {/* Rows */}
+                  {shipments.map((s, idx) => (
+                    <Pressable
+                      key={s.shipmentId}
+                      style={[
+                        styles.shipmentRow,
+                        idx !== shipments.length - 1 && styles.shipmentDivider,
+                      ]}
+                      onPress={() => router.push(`/shipments/${s.shipmentId}`)}
+                    >
+                      <Text style={[styles.cellMonoBold, { flex: 1.4 }]}>{s.shipmentId}</Text>
+                      <Text style={[styles.cellMonoCenter, { flex: 0.7 }]}>{s.quantity}</Text>
+                      <View style={{ flex: 1.5 }}>
+                        <StatusBadge value={s.status} kind="status" />
+                      </View>
+                      <View style={{ flex: 1.2 }}>
+                        <StatusBadge value={s.payment} kind="payment" />
+                      </View>
+                      <Text style={[styles.cellMonoRight, { flex: 1.1 }]}>
+                        ₱{Number(s.totalAmount || 0).toLocaleString()}
                       </Text>
-                      
-                    </View>
-                  </Pressable>
-                ))}
-              </View>
+                      <View style={[styles.balanceActionCell, { flex: 1.2 }]}>
+                        <Text
+                          style={[
+                            styles.cellMonoRight,
+                            Number(s.balance || 0) > 0 ? styles.balanceDue : styles.balanceZero,
+                          ]}
+                        >
+                          ₱{Number(s.balance || 0).toLocaleString()}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+                </View>
+              </ScrollView>
             )}
           </Card>
         </View>
@@ -439,6 +449,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     flexWrap: 'wrap',
     gap: spacing.md,
+  },
+  headerLeft: {
+    flex: 1,
+    minWidth: 200,
   },
   eyebrow: {
     fontFamily: fonts.mono,
@@ -504,15 +518,22 @@ const styles = StyleSheet.create({
   },
   detailsCol: {
     flex: 1.1,
-    minWidth: 320,
+    minWidth: 300,
   },
   shipmentsCol: {
     flex: 1.9,
-    minWidth: 420,
+    minWidth: 380,
   },
   colFull: {
     width: '100%',
     minWidth: '100%',
+  },
+  shipmentsScrollContent: {
+    flexGrow: 1,
+  },
+  shipmentsTableInner: {
+    flex: 1,
+    minWidth: 640,
   },
   card: {
     padding: spacing.lg,
@@ -539,42 +560,50 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   financialMetricsBox: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
     backgroundColor: '#FAF9F5',
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     marginTop: spacing.sm,
     marginBottom: spacing.md,
   },
-  metricItem: {
+  metricRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    flex: 1,
+    paddingVertical: 6,
+  },
+  metricDivider: {
+    height: 1,
+    backgroundColor: colors.border,
   },
   metricBigCharges: {
     fontFamily: fonts.mono,
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.ink,
+    fontVariant: ['tabular-nums'],
   },
   metricBigPaid: {
     fontFamily: fonts.mono,
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.success,
+    color: '#15803D',
+    fontVariant: ['tabular-nums'],
   },
   metricBigBalance: {
     fontFamily: fonts.mono,
-    fontSize: 20,
+    fontSize: 16,
     fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   balanceDue: {
     color: colors.accent,
   },
   balanceZero: {
-    color: colors.success,
+    color: '#15803D',
   },
   metricLabel: {
     fontFamily: fonts.mono,
@@ -583,7 +612,6 @@ const styles = StyleSheet.create({
     color: colors.inkFaint,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
-    marginTop: 4,
   },
   divider: {
     height: 1,
@@ -592,6 +620,8 @@ const styles = StyleSheet.create({
   },
   metaRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.md,
     justifyContent: 'space-between',
     alignItems: 'center',
   },
@@ -612,6 +642,7 @@ const styles = StyleSheet.create({
   },
   cardActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
     marginTop: spacing.xs,
   },

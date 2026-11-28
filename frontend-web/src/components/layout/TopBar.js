@@ -26,6 +26,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
     paddingHorizontal: spacing.xl,
     paddingVertical: 10,
     borderBottomWidth: 1,
@@ -37,10 +39,14 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#444444',
     letterSpacing: 0.2,
+    minWidth: 0,
+    flexShrink: 1,
   },
   date: {
     fontFamily: fonts.mono,
     fontSize: 11,
     color: '#737373',
+    minWidth: 0,
+    flexShrink: 1,
   },
 });

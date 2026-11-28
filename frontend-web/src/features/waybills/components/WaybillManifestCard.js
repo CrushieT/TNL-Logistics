@@ -599,6 +599,7 @@ const styles = StyleSheet.create({
   },
   signaturesRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     gap: spacing.xl,
     paddingTop: spacing.xl,
@@ -606,6 +607,7 @@ const styles = StyleSheet.create({
   },
   sigCol: {
     flex: 1,
+    minWidth: 180,
     gap: 4,
   },
   sigColRight: {
@@ -633,7 +635,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   sigLine: {
-    width: 220,
+    width: '100%',
+    maxWidth: 220,
     borderBottomWidth: 1,
     borderBottomColor: '#111111',
     marginBottom: 6,
@@ -667,6 +670,8 @@ const styles = StyleSheet.create({
   },
   pageFootnoteRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingTop: spacing.md,

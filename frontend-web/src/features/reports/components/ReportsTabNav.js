@@ -33,6 +33,7 @@ export default function ReportsTabNav({ activeTab, onSelectTab }) {
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     borderBottomWidth: 1,
     borderBottomColor: colors.border,
     marginBottom: 20,

@@ -27,8 +27,10 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
     paddingVertical: spacing.md,
-    gap: spacing.lg,
+    rowGap: spacing.xs,
+    columnGap: spacing.md,
   },
   divider: {
     borderBottomWidth: 1,
@@ -38,7 +40,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.mono,
     fontSize: 12,
     color: colors.inkFaint,
-    width: 150,
+    minWidth: 130,
+    flexShrink: 1,
   },
   time: {
     color: colors.inkFaint,
@@ -47,18 +50,21 @@ const styles = StyleSheet.create({
     fontFamily: fonts.mono,
     fontSize: 12.5,
     fontWeight: '700',
-    width: 130,
+    minWidth: 115,
+    flexShrink: 1,
   },
   tracking: {
     fontFamily: fonts.mono,
     fontSize: 12.5,
     color: colors.ink,
-    width: 150,
+    minWidth: 130,
+    flexShrink: 1,
   },
   meta: {
     fontFamily: fonts.mono,
     fontSize: 12,
     color: colors.inkFaint,
     flex: 1,
+    minWidth: 160,
   },
 });

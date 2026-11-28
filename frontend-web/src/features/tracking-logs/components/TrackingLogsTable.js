@@ -3,6 +3,7 @@ import {
   View,
   Text,
   Pressable,
+  ScrollView,
   StyleSheet,
   ActivityIndicator,
   Platform,
@@ -36,6 +37,8 @@ export default function TrackingLogsTable({
 
   return (
     <Card style={styles.card}>
+      <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.tableScrollContent}>
+        <View style={styles.tableInner}>
       {/* Table Header */}
       <View style={styles.tableHeader}>
         <Text style={[styles.headerCell, styles.colTimestamp]}>TIMESTAMP</Text>
@@ -122,6 +125,8 @@ export default function TrackingLogsTable({
           })}
         </View>
       )}
+        </View>
+      </ScrollView>
 
       {/* Pagination Footer */}
       {totalElements > 0 ? (
@@ -195,6 +200,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     padding: 0,
   },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 740,
+  },
   tableHeader: {
     flexDirection: 'row',
     backgroundColor: '#FAF9F5',
@@ -214,22 +226,27 @@ const styles = StyleSheet.create({
   },
   colTimestamp: {
     flex: 1.8,
+    minWidth: 0,
     paddingRight: 12,
   },
   colEvent: {
     flex: 2.2,
+    minWidth: 0,
     paddingRight: 12,
   },
   colTracking: {
     flex: 2.0,
+    minWidth: 0,
     paddingRight: 12,
   },
   colPackage: {
     flex: 1.2,
+    minWidth: 0,
     paddingRight: 12,
   },
   colStaff: {
     flex: 1.8,
+    minWidth: 0,
   },
   tableBody: {
     backgroundColor: '#FFFFFF',

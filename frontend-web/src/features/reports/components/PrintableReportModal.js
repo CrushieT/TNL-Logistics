@@ -108,6 +108,8 @@ const styles = StyleSheet.create({
   },
   actionToolbar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
     gap: 12,
     marginBottom: 12,
   },

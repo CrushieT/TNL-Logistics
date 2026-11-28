@@ -645,6 +645,7 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '800',
     color: colors.ink,
+    fontVariant: ['tabular-nums'],
   },
   outstandingValue: {
     color: '#DC2626',
@@ -726,6 +727,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.sm,
     marginBottom: 16,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
     alignItems: 'center',
     justifyContent: 'space-between',
   },
@@ -794,6 +797,7 @@ const styles = StyleSheet.create({
   },
   toolbarRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
@@ -809,14 +813,17 @@ const styles = StyleSheet.create({
   },
   searchSlot: {
     flex: 1,
+    minWidth: 200,
     maxWidth: 360,
     zIndex: 1000,
     position: 'relative',
   },
   filtersGroup: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
+    maxWidth: '100%',
     zIndex: 500,
   },
 });

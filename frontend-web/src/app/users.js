@@ -5,6 +5,7 @@ import {
   Text,
   TextInput,
   Pressable,
+  ScrollView,
   StyleSheet,
   ActivityIndicator,
   Platform,
@@ -272,8 +273,14 @@ export default function UsersScreen() {
         ]}
         bodyStyle={styles.tableCardBody}
       >
-        {/* Table Header */}
-        <View style={styles.tableHeader}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator
+          contentContainerStyle={styles.tableScrollContent}
+        >
+          <View style={styles.tableInner}>
+            {/* Table Header */}
+            <View style={styles.tableHeader}>
           <Text style={[styles.col, styles.colId, styles.headerText]}>ID</Text>
           <Text style={[styles.col, styles.colName, styles.headerText]}>NAME</Text>
           <Text style={[styles.col, styles.colRole, styles.headerText]}>ROLE</Text>
@@ -395,6 +402,8 @@ export default function UsersScreen() {
             </View>
           ))
         )}
+          </View>
+        </ScrollView>
 
         <TablePaginationFooter
           totalItems={totalItems}
@@ -677,6 +686,13 @@ const styles = StyleSheet.create({
     padding: 0,
     overflow: 'visible',
   },
+  tableScrollContent: {
+    flexGrow: 1,
+  },
+  tableInner: {
+    flex: 1,
+    minWidth: 820,
+  },
   tableHeader: {
     flexDirection: 'row',
     backgroundColor: '#FAF9F5',
@@ -705,15 +721,15 @@ const styles = StyleSheet.create({
   tableRowAlt: { backgroundColor: '#FAFAF8' },
   col: { paddingHorizontal: 4 },
   colId: { width: 80 },
-  colName: { flex: 1.2 },
+  colName: { flex: 1.2, minWidth: 0 },
   colRole: { width: 120 },
-  colAccess: { flex: 2 },
+  colAccess: { flex: 2, minWidth: 0 },
   colStatus: { width: 80 },
   colActions: { width: 180 },
   monoText: { fontFamily: fonts.mono, fontSize: 14, fontWeight: '700', color: colors.ink },
   cellText: { fontFamily: fonts.sans, fontSize: 14, color: colors.ink, fontWeight: '600' },
   accessText: { fontFamily: fonts.mono, fontSize: 12, color: colors.inkFaint },
-  actionsRow: { flexDirection: 'row', gap: 6, alignItems: 'center' },
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' },
   actionBtn: {
     borderWidth: 1,
     borderColor: colors.border,
@@ -804,6 +820,7 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.sm,
     minWidth: 240,
+    maxWidth: '100%',
   },
   capabilityTitle: {
     fontFamily: fonts.sans,

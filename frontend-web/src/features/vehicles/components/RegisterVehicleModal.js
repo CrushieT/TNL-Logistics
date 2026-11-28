@@ -5,6 +5,7 @@ import {
   TextInput,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   ActivityIndicator,
   Platform,
@@ -139,7 +140,7 @@ export default function RegisterVehicleModal({ visible, vehicleToEdit, onClose, 
           ) : null}
 
           {/* Form Body */}
-          <View style={styles.body}>
+          <ScrollView style={styles.bodyScroll} contentContainerStyle={styles.body}>
             {/* Plate Number */}
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>PLATE / REGISTRATION NO. *</Text>
@@ -244,7 +245,7 @@ export default function RegisterVehicleModal({ visible, vehicleToEdit, onClose, 
                 maxLength={255}
               />
             </View>
-          </View>
+          </ScrollView>
 
           {/* Footer Actions */}
           <View style={styles.footer}>
@@ -296,6 +297,7 @@ const styles = StyleSheet.create({
   dialog: {
     width: '100%',
     maxWidth: 520,
+    maxHeight: '90%',
     backgroundColor: colors.surface,
     borderRadius: radius.md,
     borderWidth: 1,
@@ -343,12 +345,16 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontWeight: '600',
   },
+  bodyScroll: {
+    flexShrink: 1,
+  },
   body: {
     padding: spacing.xl,
     gap: spacing.md,
   },
   row: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing.md,
   },
   fieldGroup: {

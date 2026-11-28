@@ -829,6 +829,7 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 12,
     marginTop: 6,
@@ -860,6 +861,7 @@ const styles = StyleSheet.create({
   },
   primaryButtonFlex: {
     flex: 1,
+    minWidth: 160,
     marginTop: 0,
   },
   submitButtonDisabled: {

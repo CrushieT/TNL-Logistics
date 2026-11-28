@@ -817,6 +817,7 @@ const styles = StyleSheet.create({
   },
   snapshotBalanceComparison: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: spacing.lg,
   },
@@ -850,12 +851,14 @@ const styles = StyleSheet.create({
   },
   clientDropdownWrap: {
     flex: 2,
-    minWidth: 320,
+    minWidth: 240,
+    maxWidth: '100%',
     zIndex: 50,
   },
   cycleDropdownWrap: {
     flex: 1.2,
-    minWidth: 260,
+    minWidth: 220,
+    maxWidth: '100%',
     zIndex: 45,
   },
   selectorLabel: {
