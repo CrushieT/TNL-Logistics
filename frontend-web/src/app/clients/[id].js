@@ -210,32 +210,36 @@ export default function ClientProfileScreen() {
               <Text style={styles.fieldValue}>{client.email || '-'}</Text>
             </View>
 
-            {/* Financial Rollup Metric Trio */}
+            {/* Financial Rollup Metric Ledger */}
             <View style={styles.financialMetricsBox}>
-              <View style={styles.metricItem}>
+              <View style={styles.metricRow}>
+                <Text style={styles.metricLabel}>TOTAL CHARGES</Text>
                 <Text style={styles.metricBigCharges}>
-                  ₱{Number(client.totalCharges || 0).toLocaleString()}
+                  ₱{Number(client.totalCharges || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.metricLabel}>Charges</Text>
               </View>
 
-              <View style={styles.metricItem}>
+              <View style={styles.metricDivider} />
+
+              <View style={styles.metricRow}>
+                <Text style={styles.metricLabel}>PAID</Text>
                 <Text style={styles.metricBigPaid}>
-                  ₱{Number(client.totalPaid || 0).toLocaleString()}
+                  ₱{Number(client.totalPaid || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.metricLabel}>Paid</Text>
               </View>
 
-              <View style={styles.metricItem}>
+              <View style={styles.metricDivider} />
+
+              <View style={styles.metricRow}>
+                <Text style={styles.metricLabel}>OUTSTANDING</Text>
                 <Text
                   style={[
                     styles.metricBigBalance,
                     Number(client.outstandingBalance || 0) > 0 ? styles.balanceDue : styles.balanceZero,
                   ]}
                 >
-                  ₱{Number(client.outstandingBalance || 0).toLocaleString()}
+                  ₱{Number(client.outstandingBalance || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </Text>
-                <Text style={styles.metricLabel}>Balance</Text>
               </View>
             </View>
 
@@ -556,40 +560,42 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   financialMetricsBox: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    justifyContent: 'space-between',
     backgroundColor: '#FAF9F5',
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     marginTop: spacing.sm,
     marginBottom: spacing.md,
   },
-  metricItem: {
+  metricRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    flex: 1,
-    minWidth: 90,
+    paddingVertical: 6,
+  },
+  metricDivider: {
+    height: 1,
+    backgroundColor: colors.border,
   },
   metricBigCharges: {
     fontFamily: fonts.mono,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     color: colors.ink,
     fontVariant: ['tabular-nums'],
   },
   metricBigPaid: {
     fontFamily: fonts.mono,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
-    color: colors.success,
+    color: '#15803D',
     fontVariant: ['tabular-nums'],
   },
   metricBigBalance: {
     fontFamily: fonts.mono,
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '700',
     fontVariant: ['tabular-nums'],
   },
@@ -597,7 +603,7 @@ const styles = StyleSheet.create({
     color: colors.accent,
   },
   balanceZero: {
-    color: colors.success,
+    color: '#15803D',
   },
   metricLabel: {
     fontFamily: fonts.mono,
@@ -606,7 +612,6 @@ const styles = StyleSheet.create({
     color: colors.inkFaint,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
-    marginTop: 4,
   },
   divider: {
     height: 1,
