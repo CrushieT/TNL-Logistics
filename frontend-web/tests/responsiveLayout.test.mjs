@@ -145,3 +145,43 @@ for (const screenName of ['shipments/index', 'vehicles', 'clients/index', 'waybi
     screen.unmount();
   });
 }
+
+test('ClientProfileScreen handleBackToClients clears section route and pushes /clients without recursion', () => {
+  const routes = [];
+  const clearedSections = [];
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: { ...props, children } }),
+    useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useCallback: fn => fn,
+    useEffect: () => {},
+  };
+  const native = {
+    View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView',
+    ActivityIndicator: 'ActivityIndicator', Switch: 'Switch', TextInput: 'TextInput',
+    useWindowDimensions: () => ({ width: 1280, height: 800 }),
+    StyleSheet: { create: s => s },
+  };
+  const Screen = loadProductionModule('../src/app/clients/[id].js', dependency => {
+    if (dependency === 'react') return { __esModule: true, default: react, ...react };
+    if (dependency === 'react-native') return native;
+    if (dependency === 'expo-router') return {
+      useRouter: () => ({ push: route => routes.push(route) }),
+      useLocalSearchParams: () => ({ id: 'CLT-1' }),
+    };
+    if (dependency.endsWith('navigationState.mjs')) return {
+      clearSectionRoute: route => clearedSections.push(route),
+    };
+    if (dependency.endsWith('/theme')) return { colors: {}, fonts: {}, spacing: {}, radius: {}, type: {} };
+    return { __esModule: true, default: dependency.split('/').at(-1) };
+  }).default;
+
+  const tree = Screen();
+  const pressables = collectNodes(tree).filter(n => n.type === 'Pressable');
+  assert.ok(pressables.length > 0);
+  const backPressable = pressables[0];
+  assert.doesNotThrow(() => {
+    backPressable.props.onPress();
+  });
+  assert.deepEqual(clearedSections, ['/clients']);
+  assert.deepEqual(routes, ['/clients']);
+});

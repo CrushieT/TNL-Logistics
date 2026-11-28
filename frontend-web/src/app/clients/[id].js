@@ -94,7 +94,7 @@ export default function ClientProfileScreen() {
 
   const handleBackToClients = () => {
     clearSectionRoute('/clients');
-    handleBackToClients();
+    router.push('/clients');
   };
 
   const handleDeactivateClient = async (clientId) => {
