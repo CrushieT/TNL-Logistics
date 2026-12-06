@@ -92,18 +92,42 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
     // Scan prompt
     { text: 'SCAN TO TRACK', x: 660, y: 880, fonttype: '2', rotation: 90, xscal: 1, yscal: 1, bold: false },
 
-    // --- BODY: Right of QR (Tracking ID & Recipient Details - Large fonts) ---
-    // Tracking ID in prominent bold font 4
-    { text: trackingId, x: 575, y: 440, fonttype: '4', rotation: 90, xscal: 1, yscal: 1, bold: true },
-    // Recipient Name in clear bold font 3
-    { text: recipientName.slice(0, 30), x: 520, y: 440, fonttype: '3', rotation: 90, xscal: 1, yscal: 1, bold: true },
+    // --- BODY: Right of QR (Recipient Name first for warehouse readability, then Tracking ID) ---
   ];
 
+  const recipientLines = wrapTextLines(recipientName, Math.floor((1111 - 440) / 24)).slice(0, 2);
+  recipientLines.forEach((text, lineIndex) => {
+    texts.push({
+      text,
+      x: 595 - lineIndex * 38,
+      y: 440,
+      fonttype: '4',
+      rotation: 90,
+      xscal: 1,
+      yscal: 1,
+      bold: true,
+    });
+  });
+  const recipientExtraOffset = recipientLines.length > 1 ? 36 : 0;
+
+  // Tracking ID in bold font 3 below recipient name so recipient name stands out
+  texts.push({
+    text: trackingId,
+    x: 535 - recipientExtraOffset,
+    y: 440,
+    fonttype: '3',
+    rotation: 90,
+    xscal: 1,
+    yscal: 1,
+    bold: true,
+  });
+
   if (contactNumber) {
-    texts.push({ text: `Tel: ${contactNumber}`, x: 475, y: 440, fonttype: '3', rotation: 90, xscal: 1, yscal: 1, bold: false });
+    texts.push({ text: `Tel: ${contactNumber}`, x: 480 - recipientExtraOffset, y: 440, fonttype: '3', rotation: 90, xscal: 1, yscal: 1, bold: false });
   }
 
-  let hubX = 410;
+  let hubX = 430 - recipientExtraOffset;
+  let activeAddressFont = null;
   if (address) {
     const addressFont = FOOTER_FONTS.find((font) => {
       const lines = wrapTextLines(address, Math.floor((1111 - 440) / font.width));
@@ -112,28 +136,31 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
     if (!addressFont) {
       throw new RangeError('Delivery address is too long to fit on this label. Use system printing for this shipment.');
     }
+    activeAddressFont = addressFont;
     const addressLines = wrapTextLines(address, Math.floor((1111 - 440) / addressFont.width));
     addressLines.forEach((text, lineIndex) => {
-      texts.push({ text, x: 430 - lineIndex * addressFont.lineHeight, y: 440,
+      texts.push({ text, x: 430 - recipientExtraOffset - lineIndex * addressFont.lineHeight, y: 440,
         fonttype: addressFont.type, rotation: 90, xscal: 1, yscal: 1, bold: false });
     });
-    hubX = addressLines.length === 1 ? 375 : 345;
+    hubX = 430 - recipientExtraOffset - addressLines.length * addressFont.lineHeight - 12;
   }
-  let routeHeight = 32;
+  let routeHeight = 20;
   if (route) {
-    const routeFont = [{ type: '4', width: 24, height: 32, lineHeight: 40 }, ...FOOTER_FONTS]
-      .find((font) => {
-        const lines = wrapTextLines(route, Math.floor((1111 - 440) / font.width));
-        return (lines.length - 1) * font.lineHeight + font.height <= 52;
-      });
+    const candidateRouteFonts = activeAddressFont
+      ? FOOTER_FONTS.slice(FOOTER_FONTS.indexOf(activeAddressFont))
+      : FOOTER_FONTS;
+    const routeFont = candidateRouteFonts.find((font) => {
+      const lines = wrapTextLines(route, Math.floor((1111 - 440) / font.width));
+      return (lines.length - 1) * font.lineHeight + font.height <= 52;
+    });
     if (!routeFont) {
       throw new RangeError('Route is too long to fit on this label. Use system printing for this shipment.');
     }
     const routeLines = wrapTextLines(route, Math.floor((1111 - 440) / routeFont.width));
-    routeHeight = Math.max(32, (routeLines.length - 1) * routeFont.lineHeight + routeFont.height);
+    routeHeight = Math.max(routeFont.height, (routeLines.length - 1) * routeFont.lineHeight + routeFont.height);
     routeLines.forEach((text, lineIndex) => {
       texts.push({ text, x: hubX - lineIndex * routeFont.lineHeight, y: 440,
-        fonttype: routeFont.type, rotation: 90, xscal: 1, yscal: 1, bold: true });
+        fonttype: routeFont.type, rotation: 90, xscal: 1, yscal: 1, bold: false });
     });
   }
 
@@ -151,12 +178,23 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
     footerLayout = { font, firstRowX };
     const secondRowX = firstRowX - firstRowLines * font.lineHeight - rowGap;
     for (const field of [
-      { lines: contentsLines, x: firstRowX },
-      { lines: shipmentLines, x: secondRowX },
+      { lines: contentsLines, x: firstRowX, bold: false },
+      { lines: shipmentLines, x: secondRowX, splitPrefix: 'Shipment: ' },
     ]) {
       field.lines.forEach((text, lineIndex) => {
-        texts.push({ text, x: field.x - lineIndex * font.lineHeight, y: 85,
-          fonttype: font.type, rotation: 90, xscal: 1, yscal: 1, bold: false });
+        const lineX = field.x - lineIndex * font.lineHeight;
+        if (field.splitPrefix && lineIndex === 0 && text.startsWith(field.splitPrefix)) {
+          const remainder = text.slice(field.splitPrefix.length);
+          texts.push({ text: field.splitPrefix, x: lineX, y: 85,
+            fonttype: font.type, rotation: 90, xscal: 1, yscal: 1, bold: false });
+          if (remainder) {
+            texts.push({ text: remainder, x: lineX, y: 85 + field.splitPrefix.length * font.width,
+              fonttype: font.type, rotation: 90, xscal: 1, yscal: 1, bold: true });
+          }
+          return;
+        }
+        texts.push({ text, x: lineX, y: 85,
+          fonttype: font.type, rotation: 90, xscal: 1, yscal: 1, bold: Boolean(field.splitPrefix || field.bold) });
       });
     }
     break;

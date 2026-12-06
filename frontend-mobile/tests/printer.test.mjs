@@ -788,16 +788,24 @@ test('buildTsplOptions generates landscape TSPL payload with border, divider lin
   assert.equal(brandTitleItem.fonttype, '4', 'Brand title must use large font 4');
   assert.equal(brandTitleItem.bold, true);
 
-  // Enlarged bold tracking ID and hub
+  // Prominent bold recipient name (font 4) above bold tracking ID (font 3)
+  const recipientItem = tspl.text.find((t) => t.text === 'Baguio Electrical Supply');
+  assert.ok(recipientItem);
+  assert.equal(recipientItem.fonttype, '4');
+  assert.equal(recipientItem.bold, true);
+
   const trkItem = tspl.text.find((t) => t.text === 'TRK-2026-000006');
   assert.ok(trkItem);
-  assert.equal(trkItem.fonttype, '4');
+  assert.equal(trkItem.fonttype, '3');
   assert.equal(trkItem.bold, true);
+
+  const addressItem = tspl.text.find((t) => t.text === 'Baguio City');
+  assert.ok(addressItem);
 
   const hubItem = tspl.text.find((t) => t.text === 'Manila to TNL Baguio');
   assert.ok(hubItem);
-  assert.equal(hubItem.fonttype, '4');
-  assert.equal(hubItem.bold, true);
+  assert.equal(hubItem.fonttype, addressItem.fonttype);
+  assert.equal(hubItem.bold, false);
 
   // Enlarged footer fonts (font 3)
   const contentsItem = tspl.text.find((t) => t.text.includes('Workflow fixture 6'));
@@ -909,13 +917,13 @@ test('Bluetooth label fits registration text limits together without truncating 
 test('Bluetooth body uses the entered route without an added arrow or destination substitution', () => {
   for (const route of ['Quezon City to Cebu via Lucena', 'R'.repeat(150)]) {
     const payload = buildTsplOptions({ address: 'Test address', destinationHub: 'UNRELATED HUB', route });
-    const routeLines = payload.text.filter((item) => item.y === 440 && item.x <= 375);
+    const routeLines = payload.text.filter((item) => item.y === 440 && item.x < 430);
     assert.equal(routeLines.map((item) => item.text).join('').replace(/\s/g, ''), route.replace(/\s/g, ''));
     assert.equal(payload.text.some((item) => item.text.startsWith('Route:')), false);
     assert.ok(payload.text.every((item) => !item.text.startsWith('->') && !item.text.includes('UNRELATED HUB')));
   }
   const withoutRoute = buildTsplOptions({ address: 'Test address', destinationHub: 'UNRELATED HUB' });
-  assert.equal(withoutRoute.text.some((item) => item.y === 440 && item.x <= 375), false);
+  assert.equal(withoutRoute.text.some((item) => item.y === 440 && item.x < 430), false);
 });
 
 test('mobile HTML labels show the escaped entered route instead of a destination prefix', () => {
