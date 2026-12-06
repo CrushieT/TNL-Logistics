@@ -120,9 +120,9 @@ test('buildWaybillPrintHtml renders grouped table with TOTAL row and two copies'
     totalQuantity: 3,
     recipientName: 'Juan Dela Cruz',
     parcels: [
-      { trackingId: 'TRK-1', seq: 1, weightKg: 5.0 },
-      { trackingId: 'TRK-2', seq: 2, weightKg: 5.0 },
-      { trackingId: 'TRK-3', seq: 3, weightKg: 10.0 }
+      { trackingId: 'TRK-1', seq: 1, weightKg: 5.0, lengthCm: 20, widthCm: 20, heightCm: 25 },
+      { trackingId: 'TRK-2', seq: 2, weightKg: 5.0, lengthCm: 20, widthCm: 20, heightCm: 25 },
+      { trackingId: 'TRK-3', seq: 3, weightKg: 10.0, volumeCbm: 0.03 }
     ]
   };
   const html = buildWaybillPrintHtml(manifest, '/tracking-logo.png');
@@ -151,6 +151,7 @@ test('buildWaybillPrintHtml renders grouped table with TOTAL row and two copies'
   // Summary row
   assert.match(html, /class="summary-row"/);
   assert.match(html, /Total Boxes: <\/span><b class="summary-val">3<\/b>/);
+  assert.match(html, /Total Volume: <\/span><b class="summary-val">50,000 cm³<\/b>/);
   assert.match(html, /Total Billable: <\/span><b class="summary-val">20\.0 kg<\/b>/);
 
   // Standard styling invariants

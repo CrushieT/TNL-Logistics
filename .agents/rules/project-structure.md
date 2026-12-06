@@ -248,7 +248,7 @@ tnl-logistics/
 │   │   │   ├── settings/             # Account/security flow helpers and reusable settings components
 │   │   │   ├── updates/              # Mobile version check hook (useAppVersionCheck), pure evaluation service (appVersionService.mjs), and hard-gate modal (ForceUpdateModal, AppVersionGate)
 │   │   │   ├── shipments/            # Shipment registration with ParcelUnitsEditor and parcelPagination helpers, explorer, detail screens, and barcode scanner modal
-│   │   │   ├── printer/              # Driver isolation, audit outbox, ESC/POS & TSPL formatters (tsplFormatter.js for XP-470B/XP-420B), and serialized PrinterContext
+│   │   │   ├── printer/              # Driver isolation, audit outbox, ESC/POS & TSPL formatters (tsplFormatter.js for XP-470B/XP-420B), 203 DPI TSPL PNG renderer (tsplRenderer.mjs), and serialized PrinterContext
 │   │   │   ├── scanner/              # Field camera scanner (ScanViewfinder, SingleScanReview, BatchScanPanel, ScanResultPanel, VehiclePicker, scannerFlow.mjs, vehicleOptionsFlow.mjs, trackingScanApi.js, haptics.js, hapticsCore.mjs)
 │   │   │   ├── waybills/             # Split waybill client (waybillApi.js), 2-copy portrait A4 print generator (printWaybill.mjs), and inlined print logo asset (waybillLogo.mjs)
 │   │   │   ├── tracking-history/     # Field personal scan feed, metrics, parcel summary, personal timeline, pure flow logic (trackingHistoryFlow.mjs), request coordinator (trackingHistoryRequestCoordinator.mjs), and API client (trackingHistoryApi.js)
@@ -258,7 +258,8 @@ tnl-logistics/
 │   │   ├── theme/index.js            # TNL design tokens (canvas, ink, accent, keypad)
 │   │   ├── utils/                    # QR matrix, SVG path, and BMP facade
 │   │   └── vendor/qrcodegen/         # Vendored Project Nayuki QR generator
-│   ├── tests/                        # Mobile unit suites, including auth security, cold-launch lock, scanner connectivity, and tracking history coverage
+│   ├── scripts/                      # Developer CLI utilities (render-tspl-preview.mjs for XP-470B 203 DPI PNG preview)
+│   ├── tests/                        # Mobile unit suites, including auth security, cold-launch lock, TSPL renderer, scanner connectivity, and tracking history coverage
 │   ├── app.json                      # Expo configuration
 │   ├── eas.json                      # EAS Build configuration
 │   ├── package.json                  # Dependencies (including expo-camera, expo-haptics, expo-crypto, and NetInfo)

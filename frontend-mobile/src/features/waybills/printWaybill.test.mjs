@@ -74,6 +74,18 @@ test('groupParcelsByBillableWeight formats scattered packages compactly as Vario
   assert.equal(rows[0].boxes, 46);
 });
 
+test('groupParcelsByBillableWeight computes totalVolumeCm3 excluding lost parcels', () => {
+  const parcels = [
+    { trackingId: 'TRK-1', seq: 1, weightKg: 5.0, lengthCm: 10, widthCm: 20, heightCm: 30, lost: false },
+    { trackingId: 'TRK-2', seq: 2, weightKg: 5.0, lengthCm: 10, widthCm: 20, heightCm: 30, lost: true },
+  ];
+  const result = groupParcelsByBillableWeight(parcels, 2, 5000);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.totalBoxes, 1);
+  assert.equal(result.totalVolumeCm3, 6000);
+  assert.equal(result.lostCount, 1);
+});
+
 test('buildWaybillHtml renders grouped table with TOTAL row and two copies', () => {
   const manifest = {
     waybillId: 'WYB-2026-0001',
@@ -81,9 +93,9 @@ test('buildWaybillHtml renders grouped table with TOTAL row and two copies', () 
     totalQuantity: 3,
     recipientName: 'Recipient',
     parcels: [
-      { trackingId: 'TRK-1', seq: 1, weightKg: 5.0 },
-      { trackingId: 'TRK-2', seq: 2, weightKg: 5.0 },
-      { trackingId: 'TRK-3', seq: 3, weightKg: 10.0 }
+      { trackingId: 'TRK-1', seq: 1, weightKg: 5.0, lengthCm: 20, widthCm: 20, heightCm: 25 },
+      { trackingId: 'TRK-2', seq: 2, weightKg: 5.0, lengthCm: 20, widthCm: 20, heightCm: 25 },
+      { trackingId: 'TRK-3', seq: 3, weightKg: 10.0, volumeCbm: 0.03 }
     ]
   };
   const html = buildWaybillHtml(manifest, 'logo.png');
@@ -109,6 +121,7 @@ test('buildWaybillHtml renders grouped table with TOTAL row and two copies', () 
   // Summary row
   assert.match(html, /class="summary-row"/);
   assert.match(html, /Total Boxes: <\/span><b class="summary-val">3<\/b>/);
+  assert.match(html, /Total Volume: <\/span><b class="summary-val">50,000 cm³<\/b>/);
   assert.match(html, /Total Billable: <\/span><b class="summary-val">20\.0 kg<\/b>/);
 
   const payload = getWaybillQrPayload(manifest.waybillId);

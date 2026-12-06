@@ -3,7 +3,7 @@ import { View, Text, Image, StyleSheet } from 'react-native';
 import QRCodeGenerator from '../../../components/common/QRCodeGenerator';
 import { colors, fonts, spacing, radius } from '../../../theme';
 import { getCompanyBranding } from '../../settings/services/settingsApi';
-import { getWaybillQrPayload, groupParcelsByBillableWeight, paginateGroups, WAYBILL_ITEMS_PER_PAGE } from '../services/waybillPrint.mjs';
+import { formatVolumeCm3, getWaybillQrPayload, groupParcelsByBillableWeight, paginateGroups, WAYBILL_ITEMS_PER_PAGE } from '../services/waybillPrint.mjs';
 
 /**
  * Waybill Manifest Card component strictly matching prototype waybills page.png
@@ -78,6 +78,11 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
     () => groupParcelsByBillableWeight(parcels, totalQuantity, divisor),
     [parcels, totalQuantity, divisor]
   );
+  const displayTotalVolumeCm3 = grouped.totalVolumeCm3 > 0
+    ? grouped.totalVolumeCm3
+    : (manifest.totalVolumeCbm != null && Number(manifest.totalVolumeCbm) > 0
+      ? Number(manifest.totalVolumeCbm) * 1000000
+      : 0);
   const paginatedPages = useMemo(() => paginateGroups(grouped.rows), [grouped.rows]);
   const totalPages = paginatedPages.length;
 
@@ -234,6 +239,10 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                   <Text style={styles.summaryItem}>
                     <Text style={styles.summaryLabel}>Total Boxes: </Text>
                     <Text style={styles.summaryValue}>{grouped.totalBoxes}</Text>
+                  </Text>
+                  <Text style={styles.summaryItem}>
+                    <Text style={styles.summaryLabel}>Total Volume: </Text>
+                    <Text style={styles.summaryValue}>{formatVolumeCm3(displayTotalVolumeCm3)}</Text>
                   </Text>
                   <Text style={styles.summaryItem}>
                     <Text style={styles.summaryLabel}>Total Billable: </Text>
