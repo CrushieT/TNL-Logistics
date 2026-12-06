@@ -61,6 +61,7 @@ test('volume and billable weight use total quantity and the server divisor', () 
   const totals = calculateRegistration(validForm(), 5000);
   assert.equal(totals.unitVolume, 0.03);
   assert.equal(totals.totalVolume, 0.06);
+  assert.equal(totals.totalVolumeCm3, 60000);
   assert.equal(totals.actualWeight, 2.5);
   assert.equal(totals.volumetricWeight, 12);
   assert.equal(totals.billableWeight, 12);

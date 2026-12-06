@@ -245,7 +245,17 @@ export function ParcelDetailScreen({ trackingId }) {
           {/* Additional Physical Dimensions Info */}
           <View style={styles.dimensionsBox}>
             <Text style={styles.dimLabel}>
-              {parcel.weight ? `${parcel.weight} kg` : '1.00 kg'}, {parcel.lengthCm}x{parcel.widthCm}x{parcel.heightCm} cm, {Number(parcel.volumeCbm || 0).toFixed(4)} m³
+              {parcel.weight ? `${parcel.weight} kg` : '1.00 kg'}, {parcel.lengthCm}x{parcel.widthCm}x{parcel.heightCm} cm, {(() => {
+                const length = Number(parcel.lengthCm);
+                const width = Number(parcel.widthCm);
+                const height = Number(parcel.heightCm);
+                const volumeCm3 = parcel.volumeCm3 != null && Number(parcel.volumeCm3) > 0
+                  ? Number(parcel.volumeCm3)
+                  : (Number.isFinite(length) && Number.isFinite(width) && Number.isFinite(height) && length > 0 && width > 0 && height > 0
+                    ? length * width * height
+                    : Number(parcel.volumeCbm || 0) * 1000000);
+                return `${volumeCm3.toLocaleString('en-PH', { maximumFractionDigits: 2 })} cm³`;
+              })()}
             </Text>
           </View>
         </View>

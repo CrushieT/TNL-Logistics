@@ -140,14 +140,16 @@ function formatShipmentMetrics(shipment) {
   const totalVolumeCm3 = shipment.volumeCm3 != null
     ? Number(shipment.volumeCm3)
     : units.reduce((sum, u) => sum + (Number(u.volumeCm3) || 0), 0);
-  const totalVolumeM3 = totalVolumeCm3 > 0 ? (totalVolumeCm3 / 1000000).toFixed(4) : null;
   const billableWeightKg = shipment.billableWeightKg != null
     ? Number(shipment.billableWeightKg)
     : (totalVolumeCm3 > 0 ? Math.max(totalWeightKg, totalVolumeCm3 / 5000) : totalWeightKg);
 
   const hasMetrics = totalWeightKg > 0 || totalVolumeCm3 > 0 || billableWeightKg > 0;
+  const formattedVolumeCm3 = totalVolumeCm3 > 0
+    ? `${totalVolumeCm3.toLocaleString('en-PH', { maximumFractionDigits: 2 })} cm³`
+    : '0 cm³';
   return hasMetrics
-    ? `${totalWeightKg.toFixed(2)} kg actual, ${totalVolumeM3 ? `${totalVolumeM3} m³` : '0 m³'} (${billableWeightKg.toFixed(2)} kg billable)`
+    ? `${totalWeightKg.toFixed(2)} kg actual, ${formattedVolumeCm3} (${billableWeightKg.toFixed(2)} kg billable)`
     : null;
 }
 
@@ -180,8 +182,7 @@ test('formatShipmentMetrics aggregates unit weights and volumes when top-level f
     ],
   };
   const result = formatShipmentMetrics(shipment);
-  // Total weight: 3.75 kg, volume: 90000 cm3 = 0.0900 m3, volumetric weight = 90000 / 5000 = 18.00 kg
-  assert.equal(result, '3.75 kg actual, 0.0900 m³ (18.00 kg billable)');
+  assert.equal(result, '3.75 kg actual, 90,000 cm³ (18.00 kg billable)');
 });
 
 test('formatShipmentMetrics prioritizes server-computed rollup metrics if provided', () => {
@@ -192,7 +193,7 @@ test('formatShipmentMetrics prioritizes server-computed rollup metrics if provid
     units: [],
   };
   const result = formatShipmentMetrics(shipment);
-  assert.equal(result, '5.00 kg actual, 0.0150 m³ (5.00 kg billable)');
+  assert.equal(result, '5.00 kg actual, 15,000 cm³ (5.00 kg billable)');
 });
 
 test('formatRoute normalizes arrow characters to "to"', () => {

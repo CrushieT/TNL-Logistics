@@ -45,12 +45,14 @@ export function calculateFixedMetrics(actualUnits, volumeUnits, divisor, rate, q
   const totalVolume = volumeUnits === null ? null : (shouldRoundVolume
     ? Number(roundHalfUp(volumeUnits, VOLUME_SCALE * 100n)) / 10000
     : Number(volumeUnits) / Number(VOLUME_SCALE * 1000000n));
+  const totalVolumeCm3 = volumeUnits === null ? null : Number(roundHalfUp(volumeUnits * 100n, VOLUME_SCALE)) / 100;
   const otherUnits = parseDecimal(otherCharges) ?? 0n;
   const totalCents = feeCents === null ? null : Number(feeCents + roundHalfUp(otherUnits, 100n));
   return {
     ...(otherCharges === undefined ? {} : { totalCents, totalAmount: totalCents === null ? null : totalCents / 100 }),
     unitVolume: volumeUnits === null || quantity !== 1 ? null : Number(volumeUnits) / Number(VOLUME_SCALE * 1000000n),
     totalVolume,
+    totalVolumeCm3,
     actualWeight: actualCents === null ? null : Number(actualCents) / 100,
     volumetricWeight: volumetricCents === null ? null : Number(volumetricCents) / 100,
     billableWeight: billableCents === null ? null : Number(billableCents) / 100,

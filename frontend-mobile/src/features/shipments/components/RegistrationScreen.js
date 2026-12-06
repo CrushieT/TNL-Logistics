@@ -636,6 +636,12 @@ export function RegistrationScreen() {
                   <Text style={styles.metricValue}>{formatMeasure(totals.actualWeight, 2, 'kg')}</Text>
                 </View>
                 <View style={styles.metricRow}>
+                  <Text style={styles.metricLabel}>Total Volume</Text>
+                  <Text style={styles.metricValue}>
+                    {totals.totalVolumeCm3 === null ? '—' : `${totals.totalVolumeCm3.toLocaleString('en-PH', { maximumFractionDigits: 2 })} cm³`}
+                  </Text>
+                </View>
+                <View style={styles.metricRow}>
                   <Text style={styles.metricLabel}>Volumetric Weight (/{divisor || 5000})</Text>
                   <Text style={styles.metricValue}>{formatMeasure(totals.volumetricWeight, 2, 'kg')}</Text>
                 </View>

@@ -37,19 +37,45 @@ export function computeParcelBillableWeight(parcel, divisor = 5000) {
   return Math.round(maxWeight * 10) / 10;
 }
 
+export function computeParcelVolumeCm3(parcel) {
+  if (parcel?.lengthCm != null && parcel?.widthCm != null && parcel?.heightCm != null) {
+    const length = Number(parcel.lengthCm);
+    const width = Number(parcel.widthCm);
+    const height = Number(parcel.heightCm);
+    if (Number.isFinite(length) && Number.isFinite(width) && Number.isFinite(height) && length > 0 && width > 0 && height > 0) {
+      return length * width * height;
+    }
+  }
+  if (parcel?.volumeCm3 != null && Number(parcel.volumeCm3) > 0) {
+    return Number(parcel.volumeCm3);
+  }
+  if (parcel?.volumeCbm != null && Number(parcel.volumeCbm) > 0) {
+    return Number(parcel.volumeCbm) * 1000000;
+  }
+  return 0;
+}
+
+export function formatVolumeCm3(volumeCm3) {
+  const numeric = Number(volumeCm3);
+  if (!Number.isFinite(numeric) || numeric <= 0) return '0 cm³';
+  return `${numeric.toLocaleString('en-PH', { maximumFractionDigits: 2 })} cm³`;
+}
+
 export function groupParcelsByBillableWeight(parcels = [], totalQuantity = 0, divisor = 5000) {
   if (!Array.isArray(parcels) || parcels.length === 0) {
-    return { rows: [], totalBoxes: 0, totalBillable: 0, lostCount: 0 };
+    return { rows: [], totalBoxes: 0, totalBillable: 0, totalVolumeCm3: 0, lostCount: 0 };
   }
 
   const groups = new Map();
   let lostCount = 0;
+  let totalVolumeCm3 = 0;
 
   for (const parcel of parcels) {
     if (parcel?.lost) {
       lostCount += 1;
       continue;
     }
+    totalVolumeCm3 += computeParcelVolumeCm3(parcel);
     const bw = computeParcelBillableWeight(parcel, divisor);
     const key = bw.toFixed(1);
     if (!groups.has(key)) {
@@ -98,7 +124,7 @@ export function groupParcelsByBillableWeight(parcels = [], totalQuantity = 0, di
   const totalBoxes = rows.reduce((sum, r) => sum + r.boxes, 0);
   const totalBillable = rows.reduce((sum, r) => sum + (r.billableWeight * r.boxes), 0);
 
-  return { rows, totalBoxes, totalBillable, lostCount };
+  return { rows, totalBoxes, totalBillable, totalVolumeCm3, lostCount };
 }
 
 export function paginateGroups(rows = [], itemsPerPage = WAYBILL_ITEMS_PER_PAGE) {
@@ -164,8 +190,15 @@ export function buildWaybillHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, brandi
     const leftTable = renderColumnTable(leftItems, false);
     const rightTable = renderColumnTable(rightItems, true);
 
+    const displayTotalVolumeCm3 = grouped.totalVolumeCm3 > 0
+      ? grouped.totalVolumeCm3
+      : (manifest.totalVolumeCbm != null && Number(manifest.totalVolumeCbm) > 0
+        ? Number(manifest.totalVolumeCbm) * 1000000
+        : 0);
+
     const summaryRowHtml = isLastPage ? `<div class="summary-row">
       <span><span class="summary-label">Total Boxes: </span><b class="summary-val">${grouped.totalBoxes}</b></span>
+      <span><span class="summary-label">Total Volume: </span><b class="summary-val">${formatVolumeCm3(displayTotalVolumeCm3)}</b></span>
       <span><span class="summary-label">Total Billable: </span><b class="summary-val">${grouped.totalBillable.toFixed(1)} kg</b></span>
       ${grouped.lostCount > 0 ? `<span><span class="summary-label lost-label">Lost: </span><b class="lost-val">${grouped.lostCount}</b></span>` : ''}
       <span><span class="summary-label">Truck: </span><b class="summary-val">${escapeHtml(manifest.vehiclePlate || manifest.truckPlate || '—')}</b></span>

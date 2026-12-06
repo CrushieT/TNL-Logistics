@@ -168,14 +168,16 @@ export function ShipmentDetailScreen({ shipmentId }) {
   const totalVolumeCm3 = shipment.volumeCm3 != null
     ? Number(shipment.volumeCm3)
     : units.reduce((sum, u) => sum + (Number(u.volumeCm3) || 0), 0);
-  const totalVolumeM3 = totalVolumeCm3 > 0 ? (totalVolumeCm3 / 1000000).toFixed(4) : null;
   const billableWeightKg = shipment.billableWeightKg != null
     ? Number(shipment.billableWeightKg)
     : (totalVolumeCm3 > 0 ? Math.max(totalWeightKg, totalVolumeCm3 / 5000) : totalWeightKg);
 
   const hasMetrics = totalWeightKg > 0 || totalVolumeCm3 > 0 || billableWeightKg > 0;
+  const formattedVolumeCm3 = totalVolumeCm3 > 0
+    ? `${totalVolumeCm3.toLocaleString('en-PH', { maximumFractionDigits: 2 })} cm³`
+    : '0 cm³';
   const metricsDesc = hasMetrics
-    ? `${totalWeightKg.toFixed(2)} kg actual, ${totalVolumeM3 ? `${totalVolumeM3} m³` : '0 m³'} (${billableWeightKg.toFixed(2)} kg billable)`
+    ? `${totalWeightKg.toFixed(2)} kg actual, ${formattedVolumeCm3} (${billableWeightKg.toFixed(2)} kg billable)`
     : null;
 
   // Financial breakdown calculations

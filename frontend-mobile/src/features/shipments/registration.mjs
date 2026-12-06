@@ -188,7 +188,7 @@ export function calculateRegistration(form, divisor, ratePerKilo = null) {
     const totals = isValid ? calculateParcelTotals(form.parcels) : null;
     if (!totals) {
       return { totalCents: null, totalAmount: null, shippingFee: null, unitVolume: null,
-        totalVolume: null, actualWeight: null, volumetricWeight: null, billableWeight: null,
+        totalVolume: null, totalVolumeCm3: null, actualWeight: null, volumetricWeight: null, billableWeight: null,
         ratePerKilo: parsePositiveDecimal(ratePerKilo) === null ? null : Number(ratePerKilo) };
     }
     metrics = calculateFixedMetrics(totals.actualUnits, totals.volumeUnits, validDivisor, ratePerKilo, form.parcels.length, true, form.otherCharges ?? '0');
