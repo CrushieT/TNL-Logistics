@@ -24,12 +24,19 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -2757,5 +2764,178 @@ public class ShipmentIntegrationTest {
             systemSettingRepository.saveAndFlush(setting);
             systemSettingService.refreshCachedSettings();
         }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void testConcurrentWaybillGenerationAndParcelDimensionEditSerializesCleanly() throws Exception {
+        String haulerToken = "Bearer " + sessionTokens.generateToken("USR-HAULER", "DISPATCH_STAFF");
+        String shipmentId = null;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                            .header("Authorization", officeToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(createMobileRegistrationRequest())))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            shipmentId = objectMapper.readTree(created.getResponse().getContentAsString()).get("shipmentId").asText();
+
+            List<ParcelUnit> parcels = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+            assertEquals(2, parcels.size());
+            String firstTrackingId = parcels.get(0).getTrackingId();
+            for (ParcelUnit parcel : parcels) {
+                parcel.setCurrentStatus(ParcelStatus.ARRIVED_AT_TNL);
+            }
+            parcelUnitRepository.saveAllAndFlush(parcels);
+
+            mockMvc.perform(post("/api/v1/tracking-events/scan")
+                            .header("Authorization", haulerToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of(
+                                    "trackingId", firstTrackingId,
+                                    "targetStatus", "LOADED_TO_HAULER"))))
+                    .andExpect(status().isOk());
+
+            final String targetShipmentId = shipmentId;
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+
+            Future<MvcResult> waybillFuture = executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(post("/api/v1/waybills/generate")
+                                .header("Authorization", haulerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "shipmentId", targetShipmentId,
+                                        "trackingIds", List.of(firstTrackingId),
+                                        "idempotencyKey", UUID.randomUUID().toString()))))
+                        .andReturn();
+            });
+
+            Future<MvcResult> dimensionFuture = executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                                .header("Authorization", adminToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(
+                                        buildDimensionUpdate("25.00", "50.00", "40.00", "30.00", false))))
+                        .andReturn();
+            });
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            MvcResult waybillResult = waybillFuture.get(15, TimeUnit.SECONDS);
+            MvcResult dimensionResult = dimensionFuture.get(15, TimeUnit.SECONDS);
+
+            int waybillStatus = waybillResult.getResponse().getStatus();
+            int dimensionStatus = dimensionResult.getResponse().getStatus();
+            assertEquals(200, waybillStatus, "Waybill generation must succeed without deadlock or 500");
+
+            ParcelUnit persistedParcel = parcelUnitRepository.findById(firstTrackingId).orElseThrow();
+            assertNotNull(persistedParcel.getWaybill(), "Parcel must be linked to the generated waybill");
+
+            if (dimensionStatus == 409) {
+                JsonNode errBody = objectMapper.readTree(dimensionResult.getResponse().getContentAsString());
+                assertEquals("PARCEL_HAS_WAYBILL", errBody.get("code").asText());
+                assertEquals(0, new BigDecimal("10.00").compareTo(persistedParcel.getWeightKg()),
+                        "Rejected dimension edit must preserve original weight");
+            } else {
+                assertEquals(200, dimensionStatus,
+                        "Dimension edit must either succeed before waybill lock or fail with 409 PARCEL_HAS_WAYBILL, got: " + dimensionStatus);
+                assertEquals(0, new BigDecimal("25.00").compareTo(persistedParcel.getWeightKg()),
+                        "Committed dimension edit must persist updated weight");
+            }
+        } finally {
+            executor.shutdownNow();
+            cleanupNonTransactionalShipment(shipmentId);
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void testConcurrentPaymentAndShipmentDeleteBlocksDeletion() throws Exception {
+        String shipmentId = null;
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        try {
+            MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                            .header("Authorization", officeToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(createMobileRegistrationRequest())))
+                    .andExpect(status().isCreated())
+                    .andReturn();
+            shipmentId = objectMapper.readTree(created.getResponse().getContentAsString()).get("shipmentId").asText();
+
+            final String targetShipmentId = shipmentId;
+            CountDownLatch ready = new CountDownLatch(2);
+            CountDownLatch start = new CountDownLatch(1);
+
+            Future<MvcResult> paymentFuture = executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(post("/api/v1/payments")
+                                .header("Authorization", adminToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                        "shipmentId", targetShipmentId,
+                                        "amountPaid", new BigDecimal("100.00"),
+                                        "method", "CASH",
+                                        "referenceNo", "CONC-PAY-001"))))
+                        .andReturn();
+            });
+
+            Future<MvcResult> deleteFuture = executor.submit(() -> {
+                ready.countDown();
+                start.await(5, TimeUnit.SECONDS);
+                return mockMvc.perform(delete("/api/v1/shipments/" + targetShipmentId)
+                                .header("Authorization", adminToken))
+                        .andReturn();
+            });
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+
+            MvcResult paymentResult = paymentFuture.get(15, TimeUnit.SECONDS);
+            MvcResult deleteResult = deleteFuture.get(15, TimeUnit.SECONDS);
+
+            int paymentStatus = paymentResult.getResponse().getStatus();
+            int deleteStatus = deleteResult.getResponse().getStatus();
+
+            if (paymentStatus == 201) {
+                assertEquals(409, deleteStatus,
+                        "Delete must be blocked with 409 once payment commits");
+                JsonNode errBody = objectMapper.readTree(deleteResult.getResponse().getContentAsString());
+                assertEquals("SHIPMENT_HAS_PAYMENTS", errBody.get("code").asText());
+                assertTrue(shipmentRepository.findById(shipmentId).isPresent(), "Shipment must remain intact");
+                assertEquals(1, paymentRepository.findByShipment_ShipmentIdOrderByRecordedAtDesc(shipmentId).size());
+            } else {
+                assertEquals(204, deleteStatus,
+                        "If payment did not commit, delete must succeed with 204 (paymentStatus=" + paymentStatus + ")");
+                assertTrue(paymentStatus == 400 || paymentStatus == 404,
+                        "Payment against deleted shipment must fail cleanly with 400/404, got: " + paymentStatus);
+                assertTrue(shipmentRepository.findById(shipmentId).isEmpty(), "Deleted shipment must not exist");
+                assertEquals(0, paymentRepository.findByShipment_ShipmentIdOrderByRecordedAtDesc(shipmentId).size());
+            }
+        } finally {
+            executor.shutdownNow();
+            cleanupNonTransactionalShipment(shipmentId);
+        }
+    }
+
+    private void cleanupNonTransactionalShipment(String shipmentId) {
+        if (shipmentId == null) return;
+        jdbcTemplate.update("DELETE FROM tracking_event WHERE tracking_id IN (SELECT tracking_id FROM parcel_unit WHERE shipment_id = ?)", shipmentId);
+        jdbcTemplate.update("DELETE FROM print_event WHERE tracking_id IN (SELECT tracking_id FROM parcel_unit WHERE shipment_id = ?)", shipmentId);
+        jdbcTemplate.update("DELETE FROM print_audit_job WHERE shipment_id = ?", shipmentId);
+        jdbcTemplate.update("DELETE FROM waybill_reconciliation_event WHERE waybill_id IN (SELECT waybill_id FROM waybill WHERE shipment_id = ?)", shipmentId);
+        jdbcTemplate.update("DELETE FROM waybill_return_scan WHERE waybill_id IN (SELECT waybill_id FROM waybill WHERE shipment_id = ?)", shipmentId);
+        jdbcTemplate.update("UPDATE parcel_unit SET waybill_id = NULL WHERE shipment_id = ?", shipmentId);
+        jdbcTemplate.update("DELETE FROM waybill WHERE shipment_id = ?", shipmentId);
+        jdbcTemplate.update("DELETE FROM payment WHERE shipment_id = ?", shipmentId);
+        jdbcTemplate.update("DELETE FROM parcel_unit WHERE shipment_id = ?", shipmentId);
+        jdbcTemplate.update("DELETE FROM shipment WHERE shipment_id = ?", shipmentId);
     }
 }

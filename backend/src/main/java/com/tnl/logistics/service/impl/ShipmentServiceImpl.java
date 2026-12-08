@@ -54,6 +54,9 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final ParcelLossEventRepository lossEvents;
     private final WaybillReturnScanRepository waybillReturnScanRepository;
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     private record DeleteRestriction(String code, String message) {}
 
     public ShipmentServiceImpl(ShipmentRepository shipmentRepository,
@@ -663,11 +666,8 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     public ShipmentDetailResponse updateShipment(String shipmentId, ShipmentUpdateRequest request) {
-        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
-
-        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
+        Shipment shipment = lockShipmentForMutation(shipmentId);
+        List<Payment> payments = lockPaymentsForShipment(shipmentId);
         String soaLockNumber = resolveSoaLockNumber(shipment, payments);
         boolean isSoaLocked = soaLockNumber != null;
 
@@ -734,13 +734,10 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     public void deleteShipment(String shipmentId) {
-        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
-
-        List<ParcelUnit> parcels = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
-        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
-        List<Waybill> waybills = waybillRepository.findByShipment_ShipmentIdOrderByGeneratedAtDesc(shipmentId);
+        Shipment shipment = lockShipmentForMutation(shipmentId);
+        List<Waybill> waybills = lockWaybillsForShipment(shipmentId);
+        List<ParcelUnit> parcels = lockParcelsForShipment(shipmentId);
+        List<Payment> payments = lockPaymentsForShipment(shipmentId);
 
         DeleteRestriction restriction = evaluateDeleteRestriction(shipment, parcels, payments, waybills);
         if (restriction != null) {
@@ -775,6 +772,49 @@ public class ShipmentServiceImpl implements ShipmentService {
         try {
             sseService.broadcastShipmentDeleted(shipmentId);
         } catch (Exception ignored) {}
+    }
+
+    private Shipment lockShipmentForMutation(String shipmentId) {
+        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
+        entityManager.refresh(shipment, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        return shipment;
+    }
+
+    private List<Waybill> lockWaybillsForShipment(String shipmentId) {
+        List<Waybill> waybills = entityManager.createQuery(
+                        "select w from Waybill w where w.shipment.shipmentId = :shipmentId order by w.waybillId asc",
+                        Waybill.class)
+                .setParameter("shipmentId", shipmentId)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        for (Waybill waybill : waybills) {
+            entityManager.refresh(waybill, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }
+        return waybills;
+    }
+
+    private List<ParcelUnit> lockParcelsForShipment(String shipmentId) {
+        List<ParcelUnit> parcels = entityManager.createQuery(
+                        "select p from ParcelUnit p where p.shipment.shipmentId = :shipmentId order by p.trackingId asc",
+                        ParcelUnit.class)
+                .setParameter("shipmentId", shipmentId)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        for (ParcelUnit parcel : parcels) {
+            entityManager.refresh(parcel, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }
+        parcels.sort(Comparator.comparingInt(ParcelUnit::getSeq));
+        return parcels;
+    }
+
+    private List<Payment> lockPaymentsForShipment(String shipmentId) {
+        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
+        for (Payment payment : payments) {
+            entityManager.refresh(payment, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        }
+        return payments;
     }
 
     private String resolveSoaLockNumber(Shipment shipment, List<Payment> payments) {
@@ -847,18 +887,14 @@ public class ShipmentServiceImpl implements ShipmentService {
 
     @Override
     public ShipmentDetailResponse updateParcelUnitDimensions(String trackingId, ParcelUnitDimensionUpdateRequest request) {
-        ParcelUnit lookupParcel = parcelUnitRepository.findById(trackingId)
+        String shipmentId = parcelUnitRepository.findShipmentIdByTrackingId(trackingId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "PARCEL_NOT_FOUND: Parcel unit not found: " + trackingId));
 
-        String shipmentId = lookupParcel.getShipment().getShipmentId();
-        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
-
-        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
-        List<ParcelUnit> parcels = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
-        List<Waybill> waybills = waybillRepository.findByShipment_ShipmentIdOrderByGeneratedAtDesc(shipmentId);
+        Shipment shipment = lockShipmentForMutation(shipmentId);
+        List<Waybill> waybills = lockWaybillsForShipment(shipmentId);
+        List<ParcelUnit> parcels = lockParcelsForShipment(shipmentId);
+        List<Payment> payments = lockPaymentsForShipment(shipmentId);
 
         ParcelUnit targetParcel = parcels.stream()
                 .filter(parcel -> Objects.equals(parcel.getTrackingId(), trackingId))
