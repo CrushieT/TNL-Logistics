@@ -13,7 +13,7 @@ const COLUMNS = [
   { key: 'vehicle', label: 'VEHICLE', flex: 1.05 },
   { key: 'payment', label: 'PAYMENT', flex: 0.95 },
   { key: 'balance', label: 'BALANCE', flex: 0.95 },
-  { key: 'action', label: '', width: 56 },
+  { key: 'action', label: '', width: 138 },
 ];
 
 export default function ShipmentsTable({
@@ -23,9 +23,12 @@ export default function ShipmentsTable({
   totalPages = 1,
   totalElements = 0,
   pageSize = 20,
+  actionLoadingId = null,
   onPageChange,
   onPageSizeChange,
   onView,
+  onEdit,
+  onDelete,
 }) {
   return (
     <View style={styles.table}>
@@ -100,6 +103,26 @@ export default function ShipmentsTable({
               <Pressable onPress={() => onView?.(s)}>
                 <Text style={styles.viewLink}>View</Text>
               </Pressable>
+              {onEdit ? (
+                <Pressable
+                  onPress={() => onEdit(s)}
+                  disabled={Boolean(actionLoadingId)}
+                >
+                  <Text style={[styles.editLink, actionLoadingId === s.shipmentId && styles.linkMuted]}>
+                    Edit
+                  </Text>
+                </Pressable>
+              ) : null}
+              {onDelete ? (
+                <Pressable
+                  onPress={() => onDelete(s)}
+                  disabled={Boolean(actionLoadingId)}
+                >
+                  <Text style={[styles.deleteLink, actionLoadingId === s.shipmentId && styles.linkMuted]}>
+                    Delete
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         ))
@@ -180,11 +203,11 @@ const styles = StyleSheet.create({
   tableScrollContent: {
     flexGrow: 1,
     width: '100%',
-    minWidth: 900,
+    minWidth: 940,
   },
   tableInner: {
     width: '100%',
-    minWidth: 900,
+    minWidth: 940,
   },
   headerRow: {
     flexDirection: 'row',
@@ -250,8 +273,10 @@ const styles = StyleSheet.create({
     paddingRight: 8,
   },
   actionCell: {
-    justifyContent: 'center',
-    alignItems: 'flex-end',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
     flexShrink: 0,
   },
   shipmentId: {
@@ -295,6 +320,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.accent,
+  },
+  editLink: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.inkSoft,
+  },
+  deleteLink: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.danger,
+  },
+  linkMuted: {
+    opacity: 0.45,
   },
   paginationFooter: {
     flexDirection: 'row',

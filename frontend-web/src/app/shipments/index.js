@@ -12,7 +12,15 @@ import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import SearchFilterBar from '../../components/common/SearchFilterBar';
 import Toast from '../../components/common/Toast';
-import { ShipmentsTable, listShipments } from '../../features/shipments';
+import {
+  ShipmentsTable,
+  EditShipmentModal,
+  DeleteShipmentModal,
+  listShipments,
+  getShipment,
+  updateShipment,
+  deleteShipment,
+} from '../../features/shipments';
 import { listVehicles } from '../../features/vehicles';
 
 const STATUS_OPTIONS = [
@@ -34,14 +42,21 @@ const PAYMENT_OPTIONS = [
 
 export default function ShipmentsListScreen() {
   const router = useRouter();
-  const [toastMessage, setToastMessage] = useState('');
+  const [toastState, setToastState] = useState({ visible: false, message: '', variant: 'success' });
+  const [editingShipment, setEditingShipment] = useState(null);
+  const [deletingShipment, setDeletingShipment] = useState(null);
+  const [actionLoadingId, setActionLoadingId] = useState(null);
+
+  const showToast = (message, variant = 'success') => {
+    setToastState({ visible: true, message, variant });
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined' || !window.sessionStorage) return;
     const pendingToast = window.sessionStorage.getItem('tnl_shipments_toast');
     if (pendingToast) {
       window.sessionStorage.removeItem('tnl_shipments_toast');
-      setToastMessage(pendingToast);
+      showToast(pendingToast, 'success');
     }
   }, []);
   const [filterState, updateFilterState] = useSavedPageState('shipments_directory', {
@@ -75,6 +90,52 @@ export default function ShipmentsListScreen() {
   const totalPages = resource.data?.page?.totalPages ?? resource.data?.totalPages ?? 1;
   const totalElements = resource.data?.page?.totalElements ?? resource.data?.totalElements ?? shipments.length;
   const handleSearchChange = value => { updateFilterState({ search: value, page: 0 }); };
+
+  const handleOpenEdit = async (summary) => {
+    if (!summary?.shipmentId || actionLoadingId) return;
+    try {
+      setActionLoadingId(summary.shipmentId);
+      const detail = await getShipment(summary.shipmentId);
+      if (detail) {
+        setEditingShipment(detail);
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Unable to load shipment details.', 'danger');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleOpenDelete = async (summary) => {
+    if (!summary?.shipmentId || actionLoadingId) return;
+    try {
+      setActionLoadingId(summary.shipmentId);
+      const detail = await getShipment(summary.shipmentId);
+      if (detail) {
+        setDeletingShipment(detail);
+      }
+    } catch (err) {
+      showToast(err?.response?.data?.message || 'Unable to load shipment details.', 'danger');
+    } finally {
+      setActionLoadingId(null);
+    }
+  };
+
+  const handleSaveEdit = async (payload) => {
+    const targetId = editingShipment?.shipmentId;
+    if (!targetId) return;
+    await updateShipment(targetId, payload);
+    setEditingShipment(null);
+    resource.refresh(false);
+    showToast(`Shipment ${targetId} updated successfully.`, 'success');
+  };
+
+  const handleConfirmDelete = async (targetShipmentId) => {
+    await deleteShipment(targetShipmentId);
+    setDeletingShipment(null);
+    resource.refresh(false);
+    showToast(`Shipment ${targetShipmentId} deleted successfully.`, 'success');
+  };
 
   return (
     <AppShell>
@@ -136,12 +197,28 @@ export default function ShipmentsListScreen() {
           updateFilterState({ pageSize: newSize, page: 0 });
 
         }}
+        actionLoadingId={actionLoadingId}
         onView={(s) => router.push(`/shipments/${s.shipmentId}`)}
+        onEdit={handleOpenEdit}
+        onDelete={handleOpenDelete}
       /> : null}
+      <EditShipmentModal
+        visible={Boolean(editingShipment)}
+        shipment={editingShipment}
+        onClose={() => setEditingShipment(null)}
+        onSave={handleSaveEdit}
+      />
+      <DeleteShipmentModal
+        visible={Boolean(deletingShipment)}
+        shipment={deletingShipment}
+        onClose={() => setDeletingShipment(null)}
+        onConfirm={handleConfirmDelete}
+      />
       <Toast
-        visible={Boolean(toastMessage)}
-        message={toastMessage}
-        onDismiss={() => setToastMessage('')}
+        visible={toastState.visible}
+        message={toastState.message}
+        variant={toastState.variant}
+        onDismiss={() => setToastState((prev) => ({ ...prev, visible: false }))}
       />
     </AppShell>
   );
