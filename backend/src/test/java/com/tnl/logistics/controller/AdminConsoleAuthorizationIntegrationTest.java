@@ -46,6 +46,11 @@ class AdminConsoleAuthorizationIntegrationTest {
                         .content("{\"name\":\"Client\",\"address\":\"Address\",\"contactNumber\":\"09170000000\"}"))
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/v1/clients/CL-001")).andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/v1/shipments/SHP-001")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"clientId\":\"CL-001\",\"shippingFee\":100,\"otherCharges\":0}"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/api/v1/shipments/SHP-001")).andExpect(status().isForbidden());
         mockMvc.perform(post("/api/v1/vehicles")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"plateNumber\":\"ABC-123\",\"description\":\"Test vehicle\"}"))

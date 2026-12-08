@@ -18,6 +18,10 @@ public interface SseService {
 
     void broadcastShipmentCreated(ShipmentSummaryResponse shipment);
 
+    void broadcastShipmentUpdated(ShipmentSummaryResponse shipment);
+
+    void broadcastShipmentDeleted(String shipmentId);
+
     void broadcastLabelPrint(String shipmentId, List<String> trackingIds);
 
     void broadcastPaymentRecorded(Object payment);

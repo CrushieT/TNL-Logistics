@@ -5,11 +5,16 @@ import AppShell from '../../../components/layout/AppShell';
 import Card from '../../../components/common/Card';
 import Button from '../../../components/common/Button';
 import StatusBadge from '../../../components/common/StatusBadge';
+import Toast from '../../../components/common/Toast';
 import {
   LabelPreview,
   PrintLabelsModal,
   SingleUnitQRModal,
+  EditShipmentModal,
+  DeleteShipmentModal,
   getShipment,
+  updateShipment,
+  deleteShipment,
   subscribeRealtimeEvents,
 } from '../../../features/shipments';
 import { colors, fonts, spacing, radius, type } from '../../../theme';
@@ -25,6 +30,9 @@ export default function ShipmentDetailScreen() {
   const [printModalVisible, setPrintModalVisible] = useState(false);
   const [singleQRModalUnit, setSingleQRModalUnit] = useState(null);
   const [initialPrintTrackingId, setInitialPrintTrackingId] = useState(null);
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [toastMessage, setToastMessage] = useState('');
 
   const loadShipment = useCallback(async (showSpinner = true) => {
     if (!shipmentId) return;
@@ -52,6 +60,11 @@ export default function ShipmentDetailScreen() {
     };
 
     const unsubscribe = subscribeRealtimeEvents((event) => {
+      if (event.type === 'SHIPMENT_DELETED' && event.data?.shipmentId === shipmentId) {
+        clearSectionRoute('/shipments');
+        router.replace('/shipments');
+        return;
+      }
       if (event.data?.shipmentId === shipmentId) {
         handleSilentRefresh();
       }
@@ -74,6 +87,25 @@ export default function ShipmentDetailScreen() {
     router.push('/shipments');
   };
 
+  const handleSaveEdit = async (payload) => {
+    const updated = await updateShipment(shipmentId, payload);
+    if (updated) {
+      setShipment(updated);
+    } else {
+      await loadShipment(false);
+    }
+    setToastMessage(`Shipment ${shipmentId} updated successfully.`);
+  };
+
+  const handleConfirmDelete = async (targetShipmentId) => {
+    await deleteShipment(targetShipmentId);
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem('tnl_shipments_toast', `Shipment ${targetShipmentId} deleted successfully.`);
+    }
+    clearSectionRoute('/shipments');
+    router.replace('/shipments');
+  };
+
   const handlePrintAll = () => {
     setInitialPrintTrackingId(null);
     setPrintModalVisible(true);
@@ -89,7 +121,28 @@ export default function ShipmentDetailScreen() {
           <ActivityIndicator color={colors.ink} size="large" />
           <Text style={styles.loadingText}>Loading shipment {shipmentId}...</Text>
         </View>
-      </AppShell>
+        {/* Edit Shipment Modal */}
+      <EditShipmentModal
+        visible={editModalVisible}
+        shipment={shipment}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEdit}
+      />
+
+      {/* Delete Shipment Modal */}
+      <DeleteShipmentModal
+        visible={deleteModalVisible}
+        shipment={shipment}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
+    </AppShell>
     );
   }
 
@@ -102,7 +155,28 @@ export default function ShipmentDetailScreen() {
         <Card>
           <Text style={styles.notFoundText}>Shipment {shipmentId} was not found.</Text>
         </Card>
-      </AppShell>
+        {/* Edit Shipment Modal */}
+      <EditShipmentModal
+        visible={editModalVisible}
+        shipment={shipment}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEdit}
+      />
+
+      {/* Delete Shipment Modal */}
+      <DeleteShipmentModal
+        visible={deleteModalVisible}
+        shipment={shipment}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
+    </AppShell>
     );
   }
 
@@ -123,9 +197,41 @@ export default function ShipmentDetailScreen() {
           </Text>
           <Text style={styles.title}>{(shipment.recipient || '').toUpperCase()}</Text>
         </View>
-        <View style={styles.badgeRow}>
-          <StatusBadge value={shipment.status || 'Loaded to Hauler'} kind="status" />
-          <StatusBadge value={shipment.payment || 'Unpaid'} kind="payment" />
+        <View style={styles.headerRight}>
+          <View style={styles.badgeRow}>
+            <StatusBadge value={shipment.status || 'Loaded to Hauler'} kind="status" />
+            <StatusBadge value={shipment.payment || 'Unpaid'} kind="payment" />
+          </View>
+          <View style={styles.headerActionDivider} />
+          <View style={styles.headerActionRow}>
+            <Pressable
+              style={({ hovered, pressed }) => [
+                styles.headerEditBtn,
+                (hovered || pressed) && styles.headerEditBtnHover,
+              ]}
+              onPress={() => setEditModalVisible(true)}
+            >
+              <Text style={styles.headerEditBtnText}>Edit Shipment</Text>
+            </Pressable>
+            <Pressable
+              style={({ hovered, pressed }) => [
+                styles.headerDeleteBtn,
+                (hovered || pressed) && styles.headerDeleteBtnHover,
+              ]}
+              onPress={() => setDeleteModalVisible(true)}
+            >
+              {({ hovered, pressed }) => (
+                <Text
+                  style={[
+                    styles.headerDeleteBtnText,
+                    (hovered || pressed) && styles.headerDeleteBtnTextHover,
+                  ]}
+                >
+                  Delete
+                </Text>
+              )}
+            </Pressable>
+          </View>
         </View>
       </View>
 
@@ -393,6 +499,27 @@ export default function ShipmentDetailScreen() {
           }}
         />
       )}
+      {/* Edit Shipment Modal */}
+      <EditShipmentModal
+        visible={editModalVisible}
+        shipment={shipment}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEdit}
+      />
+
+      {/* Delete Shipment Modal */}
+      <DeleteShipmentModal
+        visible={deleteModalVisible}
+        shipment={shipment}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
     </AppShell>
   );
 }
@@ -471,10 +598,70 @@ const styles = StyleSheet.create({
     color: colors.ink,
     letterSpacing: -0.5,
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  headerActionDivider: {
+    width: 1,
+    height: 22,
+    backgroundColor: '#C8C5B9',
+  },
+  headerActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerEditBtn: {
+    backgroundColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.black,
+    borderRadius: radius.sm,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerEditBtnHover: {
+    backgroundColor: '#30302C',
+  },
+  headerEditBtnText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
+  headerDeleteBtn: {
+    backgroundColor: '#FBEAE8',
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.sm,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerDeleteBtnHover: {
+    backgroundColor: colors.danger,
+    borderColor: '#991B1B',
+  },
+  headerDeleteBtnText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#991B1B',
+    letterSpacing: 0.2,
+  },
+  headerDeleteBtnTextHover: {
+    color: '#FFFFFF',
   },
   row: {
     flexDirection: 'row',

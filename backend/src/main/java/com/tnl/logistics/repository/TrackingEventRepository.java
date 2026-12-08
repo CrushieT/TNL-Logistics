@@ -21,6 +21,12 @@ public interface TrackingEventRepository extends JpaRepository<TrackingEvent, Lo
 
     List<TrackingEvent> findByParcelUnit_TrackingIdOrderByEventTimestampAsc(String trackingId);
 
+    boolean existsByParcelUnit_Shipment_ShipmentIdAndStatusNotIn(String shipmentId, Collection<ParcelStatus> allowedStatuses);
+
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true)
+    @Query("DELETE FROM TrackingEvent e WHERE e.parcelUnit.trackingId IN :trackingIds")
+    void deleteByParcelUnit_TrackingIdIn(@Param("trackingIds") Collection<String> trackingIds);
+
     @Query("""
             SELECT event FROM TrackingEvent event JOIN FETCH event.vehicle
             WHERE event.parcelUnit.trackingId IN :trackingIds

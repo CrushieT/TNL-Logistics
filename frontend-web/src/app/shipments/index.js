@@ -2,7 +2,7 @@ import PreviewStatus from '../../components/common/PreviewStatus';
 import { TableRowSkeleton } from '../../components/common/Skeleton';
 import { useCachedPreview, requirePage, requireDirectory } from '../../services/api/useCachedPreview';
 import { CACHE_SLOTS } from '../../services/api/responseCache.mjs';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSavedPageState } from '../../services/navigation/useSavedPageState';
 import { Text } from 'react-native';
 import { colors, fonts, spacing } from '../../theme';
@@ -11,6 +11,7 @@ import AppShell from '../../components/layout/AppShell';
 import PageHeader from '../../components/layout/PageHeader';
 import Button from '../../components/common/Button';
 import SearchFilterBar from '../../components/common/SearchFilterBar';
+import Toast from '../../components/common/Toast';
 import { ShipmentsTable, listShipments } from '../../features/shipments';
 import { listVehicles } from '../../features/vehicles';
 
@@ -33,6 +34,16 @@ const PAYMENT_OPTIONS = [
 
 export default function ShipmentsListScreen() {
   const router = useRouter();
+  const [toastMessage, setToastMessage] = useState('');
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.sessionStorage) return;
+    const pendingToast = window.sessionStorage.getItem('tnl_shipments_toast');
+    if (pendingToast) {
+      window.sessionStorage.removeItem('tnl_shipments_toast');
+      setToastMessage(pendingToast);
+    }
+  }, []);
   const [filterState, updateFilterState] = useSavedPageState('shipments_directory', {
     search: '',
     statusFilter: 'ALL',
@@ -127,6 +138,11 @@ export default function ShipmentsListScreen() {
         }}
         onView={(s) => router.push(`/shipments/${s.shipmentId}`)}
       /> : null}
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
     </AppShell>
   );
 }

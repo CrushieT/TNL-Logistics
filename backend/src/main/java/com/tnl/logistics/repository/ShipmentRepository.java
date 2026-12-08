@@ -67,6 +67,10 @@ public interface ShipmentRepository extends JpaRepository<Shipment, String> {
     @Query("SELECT s FROM Shipment s WHERE s.shipmentId = :id")
     Optional<Shipment> findByIdForUpdate(@Param("id") String id);
 
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("DELETE FROM Shipment s WHERE s.shipmentId = :shipmentId")
+    void deleteByShipmentId(@Param("shipmentId") String shipmentId);
+
     @Query("SELECT s FROM Shipment s JOIN s.client c WHERE " +
            "(:search IS NULL OR LOWER(s.shipmentId) LIKE LOWER(CONCAT('%', :search, '%')) " +
            "OR LOWER(s.recipientName) LIKE LOWER(CONCAT('%', :search, '%')) " +

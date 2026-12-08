@@ -35,6 +35,10 @@ public class ShipmentDetailResponse {
     private BigDecimal amountPaid;
     private BigDecimal balance;
     private Boolean paidAtRegistration;
+    private String statementId;
+    private boolean soaLocked;
+    private boolean canDelete;
+    private String deleteBlockedReason;
 
     // Weight & Volume Metrics
     private BigDecimal weightKg;
@@ -124,6 +128,18 @@ public class ShipmentDetailResponse {
 
     public Boolean getPaidAtRegistration() { return paidAtRegistration; }
     public void setPaidAtRegistration(Boolean paidAtRegistration) { this.paidAtRegistration = paidAtRegistration; }
+
+    public String getStatementId() { return statementId; }
+    public void setStatementId(String statementId) { this.statementId = statementId; }
+
+    public boolean isSoaLocked() { return soaLocked; }
+    public void setSoaLocked(boolean soaLocked) { this.soaLocked = soaLocked; }
+
+    public boolean isCanDelete() { return canDelete; }
+    public void setCanDelete(boolean canDelete) { this.canDelete = canDelete; }
+
+    public String getDeleteBlockedReason() { return deleteBlockedReason; }
+    public void setDeleteBlockedReason(String deleteBlockedReason) { this.deleteBlockedReason = deleteBlockedReason; }
 
     public BigDecimal getWeightKg() { return weightKg; }
     public void setWeightKg(BigDecimal weightKg) { this.weightKg = weightKg; }

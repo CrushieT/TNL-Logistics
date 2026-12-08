@@ -20,6 +20,15 @@ export async function getShipment(shipmentId) {
   return data;
 }
 
+export async function updateShipment(shipmentId, payload) {
+  const { data } = await apiClient.put(`/shipments/${shipmentId}`, payload);
+  return data;
+}
+
+export async function deleteShipment(shipmentId) {
+  await apiClient.delete(`/shipments/${shipmentId}`);
+}
+
 export async function getShipmentCalculationSettings(clientId) {
   const { data } = await apiClient.get('/shipments/calculation-settings', {
     params: { clientId },

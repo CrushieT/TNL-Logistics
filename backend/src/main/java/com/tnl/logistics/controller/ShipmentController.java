@@ -76,6 +76,23 @@ public class ShipmentController {
         return ResponseEntity.ok(response);
     }
 
+    @PutMapping("/{shipmentId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ShipmentDetailResponse> updateShipment(
+            @PathVariable String shipmentId,
+            @Valid @RequestBody ShipmentUpdateRequest request
+    ) {
+        ShipmentDetailResponse response = shipmentService.updateShipment(shipmentId, request);
+        return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{shipmentId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> deleteShipment(@PathVariable String shipmentId) {
+        shipmentService.deleteShipment(shipmentId);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{shipmentId}/labels/print")
     @PreAuthorize("hasAnyRole('ADMIN', 'RECEIVING_STAFF')")
     public ResponseEntity<Void> recordLabelPrint(

@@ -5,6 +5,8 @@ export { default as ShipmentsTable } from './components/ShipmentsTable';
 export { default as PrintLabelsModal } from './components/PrintLabelsModal';
 export { default as SingleUnitQRModal } from './components/SingleUnitQRModal';
 export { default as LabelPreview } from './components/LabelPreview';
+export { default as EditShipmentModal } from './components/EditShipmentModal';
+export { default as DeleteShipmentModal } from './components/DeleteShipmentModal';
 export * from './services/shipmentApi';
 export * from './services/labelPrintService';
 export { subscribeRealtimeEvents } from '../../services/api/sseClient';

@@ -28,6 +28,10 @@ public interface ShipmentService {
 
     ShipmentDetailResponse getShipmentById(String shipmentId);
 
+    ShipmentDetailResponse updateShipment(String shipmentId, ShipmentUpdateRequest request);
+
+    void deleteShipment(String shipmentId);
+
     ParcelUnitDetailResponse getParcelUnitByTrackingId(String trackingId);
 
     void recordLabelPrint(UUID printJobId, String shipmentId, List<String> packageIds, String actingStaffUserId, String printerId);
