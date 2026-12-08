@@ -23,8 +23,10 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.hamcrest.Matchers.hasItem;
@@ -95,6 +97,26 @@ class FourRoleAuthorizationIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/shipments").with(user("USR-HAULER").roles("DISPATCH_STAFF")))
                 .andExpect(status().isForbidden());
+
+        String shipmentUpdateJson = "{\"clientId\":\"CL-001\",\"shippingFee\":100,\"otherCharges\":0}";
+        for (String[] identity : new String[][]{
+                {"USR-OFFICE", "RECEIVING_STAFF"},
+                {"USR-FIELD", "COURIER_STAFF"},
+                {"USR-HAULER", "DISPATCH_STAFF"}}) {
+            mockMvc.perform(put("/api/v1/shipments/SHP-NOT-USED")
+                            .with(user(identity[0]).roles(identity[1]))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(shipmentUpdateJson))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/api/v1/shipments/SHP-NOT-USED")
+                            .with(user(identity[0]).roles(identity[1])))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(put("/api/v1/parcel-units/TRK-NOT-USED/dimensions")
+                            .with(user(identity[0]).roles(identity[1]))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"weightKg\":2.5,\"lengthCm\":40,\"widthCm\":30,\"heightCm\":25,\"recalculateShippingFee\":false}"))
+                    .andExpect(status().isForbidden());
+        }
 
         mockMvc.perform(get("/api/v1/tracking-events/mine").with(user("USR-FIELD").roles("COURIER_STAFF")))
                 .andExpect(status().isOk());

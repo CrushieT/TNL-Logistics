@@ -1,12 +1,15 @@
 package com.tnl.logistics.controller;
 
 import com.tnl.logistics.dto.ParcelUnitDetailResponse;
+import com.tnl.logistics.dto.ParcelUnitDimensionUpdateRequest;
+import com.tnl.logistics.dto.ShipmentDetailResponse;
 import com.tnl.logistics.service.ShipmentService;
 import com.tnl.logistics.service.ParcelExceptionService;
 import com.tnl.logistics.dto.ParcelExceptionRequest;
 import jakarta.validation.Valid;
 import java.security.Principal;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -48,6 +51,15 @@ public class ParcelUnitController {
     @PreAuthorize("hasAnyRole('ADMIN', 'RECEIVING_STAFF')")
     public ResponseEntity<ParcelUnitDetailResponse> getParcelUnit(@PathVariable String trackingId) {
         ParcelUnitDetailResponse response = shipmentService.getParcelUnitByTrackingId(trackingId);
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{trackingId}/dimensions")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<ShipmentDetailResponse> updateParcelUnitDimensions(
+            @PathVariable String trackingId,
+            @Valid @RequestBody ParcelUnitDimensionUpdateRequest request) {
+        ShipmentDetailResponse response = shipmentService.updateParcelUnitDimensions(trackingId, request);
         return ResponseEntity.ok(response);
     }
 }

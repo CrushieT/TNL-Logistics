@@ -204,6 +204,18 @@ public class SseServiceImpl implements SseService {
     }
 
     @Override
+    public void broadcastShipmentUpdated(ShipmentSummaryResponse shipment) {
+        broadcastEvent("SHIPMENT_UPDATED", shipment);
+    }
+
+    @Override
+    public void broadcastShipmentDeleted(String shipmentId) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("shipmentId", shipmentId);
+        broadcastEvent("SHIPMENT_DELETED", payload);
+    }
+
+    @Override
     public void broadcastLabelPrint(String shipmentId, List<String> trackingIds) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("shipmentId", shipmentId);

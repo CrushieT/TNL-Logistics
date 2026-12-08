@@ -5,11 +5,18 @@ import AppShell from '../../../components/layout/AppShell';
 import Card from '../../../components/common/Card';
 import Button from '../../../components/common/Button';
 import StatusBadge from '../../../components/common/StatusBadge';
+import Toast from '../../../components/common/Toast';
 import {
   LabelPreview,
   PrintLabelsModal,
   SingleUnitQRModal,
+  EditShipmentModal,
+  DeleteShipmentModal,
+  EditParcelDimensionsModal,
   getShipment,
+  updateShipment,
+  deleteShipment,
+  updateParcelUnitDimensions,
   subscribeRealtimeEvents,
 } from '../../../features/shipments';
 import { colors, fonts, spacing, radius, type } from '../../../theme';
@@ -25,6 +32,10 @@ export default function ShipmentDetailScreen() {
   const [printModalVisible, setPrintModalVisible] = useState(false);
   const [singleQRModalUnit, setSingleQRModalUnit] = useState(null);
   const [initialPrintTrackingId, setInitialPrintTrackingId] = useState(null);
+  const [editModalVisible, setEditModalVisible] = useState(false);
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+  const [editingDimensionUnit, setEditingDimensionUnit] = useState(null);
+  const [toastMessage, setToastMessage] = useState('');
 
   const loadShipment = useCallback(async (showSpinner = true) => {
     if (!shipmentId) return;
@@ -52,6 +63,11 @@ export default function ShipmentDetailScreen() {
     };
 
     const unsubscribe = subscribeRealtimeEvents((event) => {
+      if (event.type === 'SHIPMENT_DELETED' && event.data?.shipmentId === shipmentId) {
+        clearSectionRoute('/shipments');
+        router.replace('/shipments');
+        return;
+      }
       if (event.data?.shipmentId === shipmentId) {
         handleSilentRefresh();
       }
@@ -74,6 +90,35 @@ export default function ShipmentDetailScreen() {
     router.push('/shipments');
   };
 
+  const handleSaveEdit = async (payload) => {
+    const updated = await updateShipment(shipmentId, payload);
+    if (updated) {
+      setShipment(updated);
+    } else {
+      await loadShipment(false);
+    }
+    setToastMessage(`Shipment ${shipmentId} updated successfully.`);
+  };
+
+  const handleConfirmDelete = async (targetShipmentId) => {
+    await deleteShipment(targetShipmentId);
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem('tnl_shipments_toast', `Shipment ${targetShipmentId} deleted successfully.`);
+    }
+    clearSectionRoute('/shipments');
+    router.replace('/shipments');
+  };
+
+  const handleSaveParcelDimensions = async (trackingId, payload, packageIndex) => {
+    const updated = await updateParcelUnitDimensions(trackingId, payload);
+    if (updated) {
+      setShipment(updated);
+    } else {
+      await loadShipment(false);
+    }
+    setToastMessage(`Package ${packageIndex} dimensions updated successfully.`);
+  };
+
   const handlePrintAll = () => {
     setInitialPrintTrackingId(null);
     setPrintModalVisible(true);
@@ -89,7 +134,37 @@ export default function ShipmentDetailScreen() {
           <ActivityIndicator color={colors.ink} size="large" />
           <Text style={styles.loadingText}>Loading shipment {shipmentId}...</Text>
         </View>
-      </AppShell>
+        {/* Edit Shipment Modal */}
+      <EditShipmentModal
+        visible={editModalVisible}
+        shipment={shipment}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEdit}
+      />
+
+      {/* Delete Shipment Modal */}
+      <DeleteShipmentModal
+        visible={deleteModalVisible}
+        shipment={shipment}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Edit Parcel Dimensions Modal */}
+      <EditParcelDimensionsModal
+        visible={Boolean(editingDimensionUnit)}
+        shipment={shipment}
+        unit={editingDimensionUnit}
+        onClose={() => setEditingDimensionUnit(null)}
+        onSave={handleSaveParcelDimensions}
+      />
+
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
+    </AppShell>
     );
   }
 
@@ -102,12 +177,47 @@ export default function ShipmentDetailScreen() {
         <Card>
           <Text style={styles.notFoundText}>Shipment {shipmentId} was not found.</Text>
         </Card>
-      </AppShell>
+        {/* Edit Shipment Modal */}
+      <EditShipmentModal
+        visible={editModalVisible}
+        shipment={shipment}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEdit}
+      />
+
+      {/* Delete Shipment Modal */}
+      <DeleteShipmentModal
+        visible={deleteModalVisible}
+        shipment={shipment}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Edit Parcel Dimensions Modal */}
+      <EditParcelDimensionsModal
+        visible={Boolean(editingDimensionUnit)}
+        shipment={shipment}
+        unit={editingDimensionUnit}
+        onClose={() => setEditingDimensionUnit(null)}
+        onSave={handleSaveParcelDimensions}
+      />
+
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
+    </AppShell>
     );
   }
 
   const balance = (shipment.totalAmount || 0) - (shipment.amountPaid || 0);
   const firstUnit = shipment.units?.[0];
+  const hasMixedDimensions = Array.isArray(shipment.units) && shipment.units.length > 1 && shipment.units.some((u) => (
+    Number(u.lengthCm) !== Number(firstUnit?.lengthCm)
+    || Number(u.widthCm) !== Number(firstUnit?.widthCm)
+    || Number(u.heightCm) !== Number(firstUnit?.heightCm)
+  ));
 
   return (
     <AppShell>
@@ -123,9 +233,41 @@ export default function ShipmentDetailScreen() {
           </Text>
           <Text style={styles.title}>{(shipment.recipient || '').toUpperCase()}</Text>
         </View>
-        <View style={styles.badgeRow}>
-          <StatusBadge value={shipment.status || 'Loaded to Hauler'} kind="status" />
-          <StatusBadge value={shipment.payment || 'Unpaid'} kind="payment" />
+        <View style={styles.headerRight}>
+          <View style={styles.badgeRow}>
+            <StatusBadge value={shipment.status || 'Loaded to Hauler'} kind="status" />
+            <StatusBadge value={shipment.payment || 'Unpaid'} kind="payment" />
+          </View>
+          <View style={styles.headerActionDivider} />
+          <View style={styles.headerActionRow}>
+            <Pressable
+              style={({ hovered, pressed }) => [
+                styles.headerEditBtn,
+                (hovered || pressed) && styles.headerEditBtnHover,
+              ]}
+              onPress={() => setEditModalVisible(true)}
+            >
+              <Text style={styles.headerEditBtnText}>Edit Shipment</Text>
+            </Pressable>
+            <Pressable
+              style={({ hovered, pressed }) => [
+                styles.headerDeleteBtn,
+                (hovered || pressed) && styles.headerDeleteBtnHover,
+              ]}
+              onPress={() => setDeleteModalVisible(true)}
+            >
+              {({ hovered, pressed }) => (
+                <Text
+                  style={[
+                    styles.headerDeleteBtnText,
+                    (hovered || pressed) && styles.headerDeleteBtnTextHover,
+                  ]}
+                >
+                  Delete
+                </Text>
+              )}
+            </Pressable>
+          </View>
         </View>
       </View>
 
@@ -211,7 +353,9 @@ export default function ShipmentDetailScreen() {
             </View>
 
             <Text style={styles.footnote}>
-              Dimensions: {shipment.lengthCm || 50} cm × {shipment.widthCm || 40} cm × {shipment.heightCm || 35} cm per unit | Volumetric = Volume / divisor | auto-computed
+              {hasMixedDimensions
+                ? 'Per-unit dimensions vary — see Parcel Units table below | Volumetric = Volume / divisor | auto-computed'
+                : `Dimensions: ${shipment.lengthCm || 50} cm × ${shipment.widthCm || 40} cm × ${shipment.heightCm || 35} cm per unit | Volumetric = Volume / divisor | auto-computed`}
             </Text>
           </Card>
 
@@ -246,9 +390,16 @@ export default function ShipmentDetailScreen() {
                       key={u.trackingId}
                       style={[styles.unitRow, idx !== shipment.units.length - 1 && styles.unitDivider]}
                     >
-                      <Text style={[styles.unitCell, { flex: 1 }]}>
-                        Package {u.packageIndex} of {u.packageCount}
-                      </Text>
+                      <View style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
+                        <Text style={styles.unitPkgTitle}>
+                          Package {u.packageIndex} of {u.packageCount}
+                        </Text>
+                        {u.weightKg != null && u.lengthCm != null && u.widthCm != null && u.heightCm != null ? (
+                          <Text style={styles.unitDimsSub}>
+                            {Number(u.weightKg)} kg · {Number(u.lengthCm)}×{Number(u.widthCm)}×{Number(u.heightCm)} cm
+                          </Text>
+                        ) : null}
+                      </View>
                       <Text style={[styles.unitCellStrong, { flex: 1.6 }]}>{u.trackingId}</Text>
                       <View style={{ flex: 1.2 }}>
                         <StatusBadge value={u.lost ? 'Lost' : u.status} kind="status" />
@@ -260,6 +411,11 @@ export default function ShipmentDetailScreen() {
                       <View style={styles.unitActions}>
                         <Pressable onPress={() => router.push(`/shipments/${shipmentId}/units/${u.trackingId}`)}>
                           <Text style={styles.unitLinkDark}>View</Text>
+                        </Pressable>
+                        <Pressable onPress={() => setEditingDimensionUnit(u)}>
+                          <Text style={[styles.unitLinkDark, u.canEditDimensions === false && styles.unitLinkMuted]}>
+                            Edit
+                          </Text>
                         </Pressable>
                         <Pressable
                           onPress={() => {
@@ -393,6 +549,36 @@ export default function ShipmentDetailScreen() {
           }}
         />
       )}
+      {/* Edit Shipment Modal */}
+      <EditShipmentModal
+        visible={editModalVisible}
+        shipment={shipment}
+        onClose={() => setEditModalVisible(false)}
+        onSave={handleSaveEdit}
+      />
+
+      {/* Delete Shipment Modal */}
+      <DeleteShipmentModal
+        visible={deleteModalVisible}
+        shipment={shipment}
+        onClose={() => setDeleteModalVisible(false)}
+        onConfirm={handleConfirmDelete}
+      />
+
+      {/* Edit Parcel Dimensions Modal */}
+      <EditParcelDimensionsModal
+        visible={Boolean(editingDimensionUnit)}
+        shipment={shipment}
+        unit={editingDimensionUnit}
+        onClose={() => setEditingDimensionUnit(null)}
+        onSave={handleSaveParcelDimensions}
+      />
+
+      <Toast
+        visible={Boolean(toastMessage)}
+        message={toastMessage}
+        onDismiss={() => setToastMessage('')}
+      />
     </AppShell>
   );
 }
@@ -471,10 +657,70 @@ const styles = StyleSheet.create({
     color: colors.ink,
     letterSpacing: -0.5,
   },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: spacing.md,
+  },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+  },
+  headerActionDivider: {
+    width: 1,
+    height: 22,
+    backgroundColor: '#C8C5B9',
+  },
+  headerActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  headerEditBtn: {
+    backgroundColor: colors.ink,
+    borderWidth: 1,
+    borderColor: colors.black,
+    borderRadius: radius.sm,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerEditBtnHover: {
+    backgroundColor: '#30302C',
+  },
+  headerEditBtnText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    letterSpacing: 0.2,
+  },
+  headerDeleteBtn: {
+    backgroundColor: '#FBEAE8',
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.sm,
+    paddingVertical: 7,
+    paddingHorizontal: 14,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerDeleteBtnHover: {
+    backgroundColor: colors.danger,
+    borderColor: '#991B1B',
+  },
+  headerDeleteBtnText: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#991B1B',
+    letterSpacing: 0.2,
+  },
+  headerDeleteBtnTextHover: {
+    color: '#FFFFFF',
   },
   row: {
     flexDirection: 'row',
@@ -593,7 +839,7 @@ const styles = StyleSheet.create({
   },
   unitsTableInner: {
     flex: 1,
-    minWidth: 560,
+    minWidth: 620,
   },
   unitsHeaderRow: {
     flexDirection: 'row',
@@ -632,12 +878,24 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontWeight: '700',
   },
+  unitPkgTitle: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    color: colors.ink,
+    fontWeight: '500',
+  },
+  unitDimsSub: {
+    fontFamily: fonts.mono,
+    fontSize: 10.5,
+    color: colors.inkFaint,
+    marginTop: 2,
+  },
   unitVehicle: {
     flex: 1,
     overflowWrap: 'anywhere',
   },
   unitActions: {
-    width: 100,
+    width: 142,
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'flex-end',
@@ -647,6 +905,9 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     color: colors.inkSoft,
     fontWeight: '600',
+  },
+  unitLinkMuted: {
+    color: colors.inkFaint,
   },
   unitLinkOrange: {
     fontFamily: fonts.sans,

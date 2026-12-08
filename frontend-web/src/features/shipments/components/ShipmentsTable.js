@@ -5,15 +5,15 @@ import Button from '../../../components/common/Button';
 import { colors, fonts, spacing, radius } from '../../../theme';
 
 const COLUMNS = [
-  { key: 'shipment', label: 'SHIPMENT', flex: 1.6 },
-  { key: 'recipient', label: 'RECIPIENT', flex: 1.2 },
-  { key: 'client', label: 'CLIENT', flex: 1.1 },
-  { key: 'qty', label: 'QTY', flex: 0.5 },
-  { key: 'status', label: 'STATUS', flex: 1.4 },
-  { key: 'vehicle', label: 'VEHICLE', flex: 1.1 },
-  { key: 'payment', label: 'PAYMENT', flex: 1 },
-  { key: 'balance', label: 'BALANCE', flex: 1 },
-  { key: 'action', label: '', flex: 0.7 },
+  { key: 'shipment', label: 'SHIPMENT', flex: 1.45 },
+  { key: 'recipient', label: 'RECIPIENT', flex: 1.25 },
+  { key: 'client', label: 'CLIENT', flex: 1.15 },
+  { key: 'qty', label: 'QTY', flex: 0.55 },
+  { key: 'status', label: 'STATUS', flex: 1.45 },
+  { key: 'vehicle', label: 'VEHICLE', flex: 1.05 },
+  { key: 'payment', label: 'PAYMENT', flex: 0.95 },
+  { key: 'balance', label: 'BALANCE', flex: 0.95 },
+  { key: 'action', label: '', width: 138 },
 ];
 
 export default function ShipmentsTable({
@@ -23,9 +23,12 @@ export default function ShipmentsTable({
   totalPages = 1,
   totalElements = 0,
   pageSize = 20,
+  actionLoadingId = null,
   onPageChange,
   onPageSizeChange,
   onView,
+  onEdit,
+  onDelete,
 }) {
   return (
     <View style={styles.table}>
@@ -34,7 +37,13 @@ export default function ShipmentsTable({
       {/* Header Row */}
       <View style={styles.headerRow}>
         {COLUMNS.map((col) => (
-          <Text key={col.key} style={[styles.headerCell, { flex: col.flex }]}>
+          <Text
+            key={col.key}
+            style={[
+              styles.headerCell,
+              col.width ? { width: col.width, flexShrink: 0 } : { flex: col.flex, flexBasis: 0 },
+            ]}
+          >
             {col.label}
           </Text>
         ))}
@@ -58,42 +67,62 @@ export default function ShipmentsTable({
         /* Shipment Data Rows */
         shipments.map((s, idx) => (
           <View key={s.shipmentId} style={[styles.row, idx !== shipments.length - 1 && styles.rowDivider]}>
-            <View style={[styles.cell, { flex: COLUMNS[0].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[0].flex, flexBasis: 0 }]}>
               <Text style={styles.shipmentId}>{s.shipmentId}</Text>
               <Text style={styles.dateLabel}>{s.dateLabel}</Text>
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[1].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[1].flex, flexBasis: 0 }]}>
               <Text style={styles.primaryText}>{s.recipientName}</Text>
               <Text style={styles.secondaryText}>{s.recipientContact}</Text>
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[2].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[2].flex, flexBasis: 0 }]}>
               <Text style={styles.primaryText}>{s.clientName || s.client}</Text>
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[3].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[3].flex, flexBasis: 0 }]}>
               <Text style={styles.primaryText}>{s.quantity} pcs</Text>
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[4].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[4].flex, flexBasis: 0 }]}>
               <StatusBadge value={s.lostCount > 0 ? `${s.lostCount} Lost` : s.status} kind="status" />
               {s.lostCount > 0 ? (
                 <Text style={styles.rollupText}>{s.deliveredCount} of {s.quantity} delivered</Text>
               ) : s.statusRollup ? <Text style={styles.rollupText}>{s.statusRollup}</Text> : null}
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[5].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[5].flex, flexBasis: 0 }]}>
               <Text style={styles.vehicleText}>
                 {s.displayVehicleCount > 1 ? 'Multiple vehicles'
                   : s.displayVehiclePlate?.trim() || s.displayVehicleId || '—'}
               </Text>
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[6].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[6].flex, flexBasis: 0 }]}>
               <StatusBadge value={s.payment} kind="payment" />
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[7].flex }]}>
+            <View style={[styles.cell, { flex: COLUMNS[7].flex, flexBasis: 0 }]}>
               <Text style={styles.primaryText}>₱{Number(s.balance || 0).toLocaleString()}</Text>
             </View>
-            <View style={[styles.cell, { flex: COLUMNS[8].flex, alignItems: 'flex-end' }]}>
+            <View style={[styles.actionCell, { width: COLUMNS[8].width }]}>
               <Pressable onPress={() => onView?.(s)}>
                 <Text style={styles.viewLink}>View</Text>
               </Pressable>
+              {onEdit ? (
+                <Pressable
+                  onPress={() => onEdit(s)}
+                  disabled={Boolean(actionLoadingId)}
+                >
+                  <Text style={[styles.editLink, actionLoadingId === s.shipmentId && styles.linkMuted]}>
+                    Edit
+                  </Text>
+                </Pressable>
+              ) : null}
+              {onDelete ? (
+                <Pressable
+                  onPress={() => onDelete(s)}
+                  disabled={Boolean(actionLoadingId)}
+                >
+                  <Text style={[styles.deleteLink, actionLoadingId === s.shipmentId && styles.linkMuted]}>
+                    Delete
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
           </View>
         ))
@@ -173,10 +202,12 @@ const styles = StyleSheet.create({
   },
   tableScrollContent: {
     flexGrow: 1,
+    width: '100%',
+    minWidth: 940,
   },
   tableInner: {
-    flex: 1,
-    minWidth: 960,
+    width: '100%',
+    minWidth: 940,
   },
   headerRow: {
     flexDirection: 'row',
@@ -188,6 +219,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   headerCell: {
+    minWidth: 0,
+    paddingRight: 8,
     fontFamily: fonts.mono,
     fontSize: 11.5,
     fontWeight: '700',
@@ -239,6 +272,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
     paddingRight: 8,
   },
+  actionCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+    flexShrink: 0,
+  },
   shipmentId: {
     fontFamily: fonts.mono,
     fontSize: 14,
@@ -280,6 +320,21 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     color: colors.accent,
+  },
+  editLink: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.inkSoft,
+  },
+  deleteLink: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.danger,
+  },
+  linkMuted: {
+    opacity: 0.45,
   },
   paginationFooter: {
     flexDirection: 'row',

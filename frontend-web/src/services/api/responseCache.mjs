@@ -62,6 +62,7 @@ export function invalidateMutation(config = {}) {
 export function invalidateBusinessEvent(type) {
   const resource = {
     PAYMENT_RECORDED: 'payments', SOA_UPDATED: 'soa', SHIPMENT_CREATED: 'shipments',
+    SHIPMENT_UPDATED: 'shipments', SHIPMENT_DELETED: 'shipments',
     STATUS_UPDATE: 'shipments', LABEL_PRINTED: 'shipments', PARCEL_EXCEPTION: 'parcel-units', WAYBILL_UPDATE: 'waybills',
   }[type];
   if (resource) invalidateResources(resource);

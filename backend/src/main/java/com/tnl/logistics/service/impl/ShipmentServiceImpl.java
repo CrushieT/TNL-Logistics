@@ -52,6 +52,9 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final com.tnl.logistics.service.SystemSettingService systemSettingService;
     private final IdentifierCounterService identifierCounterService;
     private final ParcelLossEventRepository lossEvents;
+    private final WaybillReturnScanRepository waybillReturnScanRepository;
+
+    private record DeleteRestriction(String code, String message) {}
 
     public ShipmentServiceImpl(ShipmentRepository shipmentRepository,
                                ParcelUnitRepository parcelUnitRepository,
@@ -66,7 +69,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                                PrintAuditJobRepository printAuditJobRepository,
                                com.tnl.logistics.service.SystemSettingService systemSettingService,
                                IdentifierCounterService identifierCounterService,
-                               ParcelLossEventRepository lossEvents) {
+                               ParcelLossEventRepository lossEvents,
+                               WaybillReturnScanRepository waybillReturnScanRepository) {
         this.shipmentRepository = shipmentRepository;
         this.parcelUnitRepository = parcelUnitRepository;
         this.clientRepository = clientRepository;
@@ -81,6 +85,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         this.systemSettingService = systemSettingService;
         this.identifierCounterService = identifierCounterService;
         this.lossEvents = lossEvents;
+        this.waybillReturnScanRepository = waybillReturnScanRepository;
     }
 
     @Override
@@ -635,7 +640,336 @@ public class ShipmentServiceImpl implements ShipmentService {
             resp.setStatusRollup(deliveredCount + " / " + parcels.size() + " Delivered; " + lostCount + " Lost");
             resp.setStatus("With Loss");
         }
+
+        String soaLockNumber = resolveSoaLockNumber(shipment, payments);
+        resp.setStatementId(soaLockNumber);
+        resp.setSoaLocked(soaLockNumber != null);
+        DeleteRestriction deleteRestriction = evaluateDeleteRestriction(shipment, parcels, payments, shipmentWaybills);
+        resp.setCanDelete(deleteRestriction == null);
+        resp.setDeleteBlockedReason(deleteRestriction != null ? deleteRestriction.message() : null);
+
+        boolean isLegacyShipmentWaybill = shipmentWaybills != null && !shipmentWaybills.isEmpty()
+                && parcels.stream().noneMatch(parcel -> parcel.getWaybill() != null);
+        for (ParcelUnitResponse unit : unitResponses) {
+            ParcelUnit parcel = parcelsById.get(unit.getTrackingId());
+            DeleteRestriction dimRestriction = evaluateParcelDimensionEditRestriction(
+                    soaLockNumber, parcel, isLegacyShipmentWaybill);
+            unit.setCanEditDimensions(dimRestriction == null);
+            unit.setEditDimensionsBlockedReason(dimRestriction != null ? dimRestriction.message() : null);
+        }
+
         return resp;
+    }
+
+    @Override
+    public ShipmentDetailResponse updateShipment(String shipmentId, ShipmentUpdateRequest request) {
+        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
+
+        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
+        String soaLockNumber = resolveSoaLockNumber(shipment, payments);
+        boolean isSoaLocked = soaLockNumber != null;
+
+        BigDecimal shippingFee = request.getShippingFee().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal otherCharges = request.getOtherCharges().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal newTotal = shippingFee.add(otherCharges);
+
+        if (shippingFee.compareTo(MAX_DECIMAL_12_2) > 0
+                || otherCharges.compareTo(MAX_DECIMAL_12_2) > 0
+                || newTotal.compareTo(MAX_DECIMAL_12_2) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "CALCULATION_OVERFLOW: Shipping fee, charges, or total amount exceeds maximum allowed capacity.");
+        }
+
+        String requestedClientId = request.getClientId().trim();
+        boolean isClientChanged = !Objects.equals(shipment.getClient().getClientId(), requestedClientId);
+        boolean isShippingFeeChanged = shipment.getShippingFee() == null
+                || shipment.getShippingFee().compareTo(shippingFee) != 0;
+        boolean isOtherChargesChanged = shipment.getOtherCharges() == null
+                || shipment.getOtherCharges().compareTo(otherCharges) != 0;
+
+        if (isSoaLocked && (isClientChanged || isShippingFeeChanged || isOtherChargesChanged)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "SHIPMENT_SOA_LOCKED: Client and pricing cannot be modified because this shipment is locked in Statement of Account " + soaLockNumber + ".");
+        }
+
+        if (isClientChanged) {
+            Client targetClient = clientRepository.findById(requestedClientId)
+                    .orElseThrow(() -> new IllegalArgumentException("Client not found with ID: " + requestedClientId));
+            if (Boolean.FALSE.equals(targetClient.getActive())) {
+                throw new IllegalArgumentException("Cannot assign shipment to inactive client: " + targetClient.getName());
+            }
+            shipment.setClient(targetClient);
+            shipment.setRecipientName(targetClient.getName());
+            shipment.setRecipientContact(targetClient.getContactNumber());
+            shipment.setRecipientAddress(targetClient.getAddress());
+        }
+
+        BigDecimal totalPaid = payments.stream()
+                .map(Payment::getAmountPaid)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (newTotal.compareTo(totalPaid) < 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, String.format(
+                    "TOTAL_BELOW_PAYMENTS: Total amount (%s) cannot be less than recorded payments (%s).",
+                    newTotal.toPlainString(),
+                    totalPaid.setScale(2, RoundingMode.HALF_UP).toPlainString()));
+        }
+
+        shipment.setRoute(request.getRoute() != null && !request.getRoute().isBlank() ? request.getRoute().trim() : null);
+        shipment.setDescription(request.getDescription() != null && !request.getDescription().isBlank() ? request.getDescription().trim() : null);
+        shipment.setShippingFee(shippingFee);
+        shipment.setOtherCharges(otherCharges);
+        shipment.setTotalAmount(newTotal);
+
+        shipmentRepository.saveAndFlush(shipment);
+
+        try {
+            sseService.broadcastShipmentUpdated(mapToSummaryResponse(shipment));
+        } catch (Exception ignored) {}
+
+        return getShipmentById(shipmentId);
+    }
+
+    @Override
+    public void deleteShipment(String shipmentId) {
+        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
+
+        List<ParcelUnit> parcels = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
+        List<Waybill> waybills = waybillRepository.findByShipment_ShipmentIdOrderByGeneratedAtDesc(shipmentId);
+
+        DeleteRestriction restriction = evaluateDeleteRestriction(shipment, parcels, payments, waybills);
+        if (restriction != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, restriction.code() + ": " + restriction.message());
+        }
+
+        List<String> trackingIds = parcels.stream().map(ParcelUnit::getTrackingId).toList();
+        if (trackingEventRepository.existsByParcelUnit_Shipment_ShipmentIdAndStatusNotIn(
+                shipmentId, List.of(ParcelStatus.REGISTERED, ParcelStatus.QR_GENERATED))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "SHIPMENT_ALREADY_SCANNED: Shipment cannot be deleted because operational tracking scans have already been recorded.");
+        }
+        if (!trackingIds.isEmpty() && lossEvents.existsByTrackingIdIn(trackingIds)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "SHIPMENT_HAS_LOST_PARCELS: Shipment cannot be deleted because parcel loss history exists.");
+        }
+        if (!trackingIds.isEmpty() && waybillReturnScanRepository.existsByParcel_TrackingIdIn(trackingIds)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "SHIPMENT_HAS_WAYBILL: Shipment cannot be deleted because waybill return scan records exist.");
+        }
+
+        if (!trackingIds.isEmpty()) {
+            trackingEventRepository.deleteByParcelUnit_TrackingIdIn(trackingIds);
+            printEventRepository.deleteByParcelUnit_TrackingIdIn(trackingIds);
+        }
+        printAuditJobRepository.deleteByShipment_ShipmentId(shipmentId);
+        if (!parcels.isEmpty()) {
+            parcelUnitRepository.deleteAllInBatch(parcels);
+        }
+        shipmentRepository.deleteByShipmentId(shipmentId);
+
+        try {
+            sseService.broadcastShipmentDeleted(shipmentId);
+        } catch (Exception ignored) {}
+    }
+
+    private String resolveSoaLockNumber(Shipment shipment, List<Payment> payments) {
+        if (shipment.getStatementId() != null && !shipment.getStatementId().isBlank()) {
+            return shipment.getStatementId().trim();
+        }
+        for (Payment payment : payments) {
+            if (payment.getStatementId() != null && !payment.getStatementId().isBlank()) {
+                return payment.getStatementId().trim();
+            }
+        }
+        return null;
+    }
+
+    private DeleteRestriction evaluateDeleteRestriction(
+            Shipment shipment,
+            List<ParcelUnit> parcels,
+            List<Payment> payments,
+            List<Waybill> waybills) {
+        String soaLockNumber = resolveSoaLockNumber(shipment, payments);
+        if (soaLockNumber != null) {
+            return new DeleteRestriction(
+                    "SHIPMENT_SOA_LOCKED",
+                    "Shipment cannot be deleted because it is locked in Statement of Account " + soaLockNumber + ".");
+        }
+        boolean hasParcelWaybill = parcels.stream().anyMatch(parcel -> parcel.getWaybill() != null);
+        if ((waybills != null && !waybills.isEmpty()) || hasParcelWaybill) {
+            return new DeleteRestriction(
+                    "SHIPMENT_HAS_WAYBILL",
+                    "Shipment cannot be deleted because a waybill has already been generated for it.");
+        }
+        if (payments != null && !payments.isEmpty()) {
+            return new DeleteRestriction(
+                    "SHIPMENT_HAS_PAYMENTS",
+                    "Shipment cannot be deleted because payment records already exist.");
+        }
+        boolean hasLostParcel = parcels.stream().anyMatch(ParcelUnit::isLost);
+        if (hasLostParcel) {
+            return new DeleteRestriction(
+                    "SHIPMENT_HAS_LOST_PARCELS",
+                    "Shipment cannot be deleted because one or more parcel units are marked lost.");
+        }
+        boolean hasOperationalScan = parcels.stream().anyMatch(parcel ->
+                parcel.getCurrentStatus() != ParcelStatus.REGISTERED
+                        && parcel.getCurrentStatus() != ParcelStatus.QR_GENERATED);
+        if (hasOperationalScan) {
+            return new DeleteRestriction(
+                    "SHIPMENT_ALREADY_SCANNED",
+                    "Shipment cannot be deleted because one or more parcel units have already been scanned past QR Generated.");
+        }
+        return null;
+    }
+
+    private DeleteRestriction evaluateParcelDimensionEditRestriction(
+            String soaLockNumber,
+            ParcelUnit parcel,
+            boolean isLegacyShipmentWaybill) {
+        if (soaLockNumber != null) {
+            return new DeleteRestriction(
+                    "SHIPMENT_SOA_LOCKED",
+                    "Parcel dimensions cannot be edited because this shipment is locked in Statement of Account " + soaLockNumber + ".");
+        }
+        if (parcel.getWaybill() != null || isLegacyShipmentWaybill) {
+            return new DeleteRestriction(
+                    "PARCEL_HAS_WAYBILL",
+                    "Parcel dimensions cannot be edited because this parcel is already assigned to a waybill.");
+        }
+        return null;
+    }
+
+    @Override
+    public ShipmentDetailResponse updateParcelUnitDimensions(String trackingId, ParcelUnitDimensionUpdateRequest request) {
+        ParcelUnit lookupParcel = parcelUnitRepository.findById(trackingId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "PARCEL_NOT_FOUND: Parcel unit not found: " + trackingId));
+
+        String shipmentId = lookupParcel.getShipment().getShipmentId();
+        Shipment shipment = shipmentRepository.findByIdForUpdate(shipmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "SHIPMENT_NOT_FOUND: Shipment not found: " + shipmentId));
+
+        List<Payment> payments = paymentRepository.findByShipmentIdsForUpdate(List.of(shipmentId));
+        List<ParcelUnit> parcels = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+        List<Waybill> waybills = waybillRepository.findByShipment_ShipmentIdOrderByGeneratedAtDesc(shipmentId);
+
+        ParcelUnit targetParcel = parcels.stream()
+                .filter(parcel -> Objects.equals(parcel.getTrackingId(), trackingId))
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "PARCEL_NOT_FOUND: Parcel unit not found: " + trackingId));
+
+        if (request.getExpectedRevision() != null && !request.getExpectedRevision().equals(targetParcel.getRevision())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "PARCEL_REVISION_CONFLICT: Parcel unit changed since you loaded it. Refresh and review again.");
+        }
+
+        String soaLockNumber = resolveSoaLockNumber(shipment, payments);
+        boolean isLegacyShipmentWaybill = !waybills.isEmpty()
+                && parcels.stream().noneMatch(parcel -> parcel.getWaybill() != null);
+        DeleteRestriction restriction = evaluateParcelDimensionEditRestriction(
+                soaLockNumber, targetParcel, isLegacyShipmentWaybill);
+        if (restriction != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, restriction.code() + ": " + restriction.message());
+        }
+
+        BigDecimal weightKg = request.getWeightKg().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal lengthCm = request.getLengthCm().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal widthCm = request.getWidthCm().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal heightCm = request.getHeightCm().setScale(2, RoundingMode.HALF_UP);
+
+        BigDecimal unitVolumeCm3 = lengthCm.multiply(widthCm).multiply(heightCm);
+        BigDecimal unitVolumeCbm = unitVolumeCm3.divide(ONE_MILLION, 4, RoundingMode.HALF_UP);
+        if (unitVolumeCbm.compareTo(MAX_CBM_10_4) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    String.format("CALCULATION_OVERFLOW: Parcel volume (%s m³) exceeds maximum allowed storage capacity.", unitVolumeCbm));
+        }
+
+        targetParcel.setWeightKg(weightKg);
+        targetParcel.setLengthCm(lengthCm);
+        targetParcel.setWidthCm(widthCm);
+        targetParcel.setHeightCm(heightCm);
+        targetParcel.setVolumeCbm(unitVolumeCbm);
+
+        BigDecimal totalActualWeight = BigDecimal.ZERO;
+        BigDecimal totalVolumeCm3 = BigDecimal.ZERO;
+        for (ParcelUnit parcel : parcels) {
+            if (parcel.getWeightKg() != null) {
+                totalActualWeight = totalActualWeight.add(parcel.getWeightKg());
+            }
+            if (parcel.getLengthCm() != null && parcel.getWidthCm() != null && parcel.getHeightCm() != null) {
+                totalVolumeCm3 = totalVolumeCm3.add(
+                        parcel.getLengthCm().multiply(parcel.getWidthCm()).multiply(parcel.getHeightCm()));
+            }
+        }
+
+        Integer divisor = shipment.getAppliedVolumetricDivisor();
+        if (divisor == null || divisor <= 0) {
+            Integer configuredDivisor = systemSettingService != null ? systemSettingService.getVolumetricDivisor() : null;
+            divisor = (configuredDivisor != null && configuredDivisor > 0) ? configuredDivisor : 5000;
+        }
+
+        BigDecimal roundedActualWeight = totalActualWeight.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalVolumetricWeight = totalVolumeCm3.divide(new BigDecimal(String.valueOf(divisor)), 2, RoundingMode.HALF_UP);
+        BigDecimal billableWeight = roundedActualWeight.max(totalVolumetricWeight);
+
+        if (roundedActualWeight.compareTo(MAX_DECIMAL_12_2) > 0
+                || totalVolumetricWeight.compareTo(MAX_DECIMAL_12_2) > 0
+                || billableWeight.compareTo(MAX_DECIMAL_12_2) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "CALCULATION_OVERFLOW: Calculated shipment weight exceeds maximum allowed capacity.");
+        }
+
+        shipment.setTotalActualWeight(roundedActualWeight);
+        shipment.setTotalVolumetricWeight(totalVolumetricWeight);
+        shipment.setBillableWeight(billableWeight);
+
+        if (request.isRecalculateShippingFee()) {
+            BigDecimal effectiveRate = shipment.getAppliedRatePerKilo();
+            if (effectiveRate == null) {
+                effectiveRate = resolveRatePerKilo(shipment.getClient());
+            }
+            if (effectiveRate == null) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "RATE_PER_KILO_NOT_CONFIGURED: Neither a shipment rate nor an active rate per kilo is configured.");
+            }
+            BigDecimal recalculatedFee = billableWeight.multiply(effectiveRate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal otherCharges = shipment.getOtherCharges() != null ? shipment.getOtherCharges() : BigDecimal.ZERO;
+            BigDecimal newTotal = recalculatedFee.add(otherCharges);
+
+            if (recalculatedFee.compareTo(MAX_DECIMAL_12_2) > 0 || newTotal.compareTo(MAX_DECIMAL_12_2) > 0) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "CALCULATION_OVERFLOW: Calculated shipping fee or total amount exceeds maximum allowed capacity.");
+            }
+
+            BigDecimal totalPaid = payments.stream()
+                    .map(Payment::getAmountPaid)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+            if (newTotal.compareTo(totalPaid) < 0) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, String.format(
+                        "TOTAL_BELOW_PAYMENTS: Recalculated total amount (%s) cannot be less than recorded payments (%s).",
+                        newTotal.toPlainString(),
+                        totalPaid.setScale(2, RoundingMode.HALF_UP).toPlainString()));
+            }
+
+            shipment.setShippingFee(recalculatedFee);
+            shipment.setTotalAmount(newTotal);
+        }
+
+        parcelUnitRepository.saveAndFlush(targetParcel);
+        shipmentRepository.saveAndFlush(shipment);
+
+        try {
+            sseService.broadcastShipmentUpdated(mapToSummaryResponse(shipment));
+        } catch (Exception ignored) {}
+
+        return getShipmentById(shipmentId);
     }
 
     @Override
