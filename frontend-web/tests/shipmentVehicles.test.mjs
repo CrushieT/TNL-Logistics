@@ -73,7 +73,14 @@ test('shipment table places display vehicles after Status and preserves View and
     [{ currentVehicleCount: 1, currentVehiclePlate: 'LEGACY' }, '—'],
   ];
   for (const [assignment, expected] of cases) {
-    const shipment = { shipmentId: 'SHP-1', status: 'Loaded on Truck', ...assignment };
+    const shipment = {
+      shipmentId: 'SHP-1',
+      clientName: 'Acme Logistics',
+      recipientContact: '09171234567',
+      description: assignment.displayVehicleCount === 1 ? '  Fragile electronics  ' : '   ',
+      status: 'Loaded on Truck',
+      ...assignment,
+    };
     let selected;
     let page;
     let pageSize;
@@ -84,8 +91,10 @@ test('shipment table places display vehicles after Status and preserves View and
     view.render();
     const header = view.nodes().find(node => node.type === 'View' && Array.isArray(node.props.children[0])
       && text(node.props.children[0][0]) === 'SHIPMENT');
-    assert.deepEqual(header.props.children[0].map(text), ['SHIPMENT', 'RECIPIENT', 'CLIENT', 'QTY', 'STATUS', 'VEHICLE', 'PAYMENT', 'BALANCE', '']);
+    assert.deepEqual(header.props.children[0].map(text), ['SHIPMENT', 'CLIENT', 'NOTES', 'QTY', 'STATUS', 'VEHICLE', 'PAYMENT', 'BALANCE', '']);
     const row = view.nodes().find(node => node.type === 'View' && node.props.children[0]?.props?.children?.[0]?.props?.children?.[0] === 'SHP-1');
+    assert.equal(text(row.props.children[1]), 'Acme Logistics09171234567');
+    assert.equal(text(row.props.children[2]), assignment.displayVehicleCount === 1 ? 'Fragile electronics' : '—');
     assert.equal(text(row.props.children[5]), expected);
     assert.equal(text(row).includes('HISTORICAL'), expected === 'HISTORICAL');
     view.nodes().find(node => node.type === 'Pressable' && text(node) === 'View').props.onPress();

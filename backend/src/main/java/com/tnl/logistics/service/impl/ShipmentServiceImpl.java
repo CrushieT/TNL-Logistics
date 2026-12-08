@@ -1314,6 +1314,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 allLabelsPrinted
         );
         response.setFinancialStatus(financialStatus);
+        response.setDescription(s.getDescription());
         Map<String, Vehicle> currentVehicles = new HashMap<>();
         for (ParcelUnit parcel : parcels) {
             if (!parcel.isLost() && parcel.getCurrentVehicle() != null) {

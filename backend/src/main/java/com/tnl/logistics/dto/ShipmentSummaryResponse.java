@@ -30,6 +30,7 @@ public class ShipmentSummaryResponse {
     private BigDecimal collectibleBalance;
     private String statementId;
     private String route;
+    private String description;
     private LocalDateTime dateRegistered;
     private String dateLabel;
     private String vehicleId;
@@ -149,6 +150,9 @@ public class ShipmentSummaryResponse {
 
     public String getRoute() { return route; }
     public void setRoute(String route) { this.route = route; }
+
+    public String getDescription() { return description; }
+    public void setDescription(String description) { this.description = description; }
 
     public LocalDateTime getDateRegistered() { return dateRegistered; }
     public void setDateRegistered(LocalDateTime dateRegistered) { this.dateRegistered = dateRegistered; }

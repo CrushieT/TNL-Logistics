@@ -2925,6 +2925,55 @@ public class ShipmentIntegrationTest {
         }
     }
 
+    @Test
+    public void testShipmentListSummaryIncludesDescriptionAndReflectsEdits() throws Exception {
+        ShipmentRegistrationRequest createReq = createMobileRegistrationRequest();
+        createReq.setDescription("Fragile glass bottles");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", officeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String shipmentId = objectMapper.readTree(created.getResponse().getContentAsString()).get("shipmentId").asText();
+
+        mockMvc.perform(get("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .param("search", shipmentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].shipmentId").value(shipmentId))
+                .andExpect(jsonPath("$.content[0].clientName").value("Acme Logistics Client"))
+                .andExpect(jsonPath("$.content[0].description").value("Fragile glass bottles"));
+
+        ShipmentUpdateRequest updateReq = buildValidUpdateRequest("CL-001", new BigDecimal("1500.00"), new BigDecimal("20.00"));
+        updateReq.setDescription("Handle with care - top load only");
+        mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateReq)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .param("search", shipmentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].description").value("Handle with care - top load only"));
+
+        updateReq.setDescription("   ");
+        mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(updateReq)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .param("search", shipmentId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].description").doesNotExist());
+    }
+
     private void cleanupNonTransactionalShipment(String shipmentId) {
         if (shipmentId == null) return;
         jdbcTemplate.update("DELETE FROM tracking_event WHERE tracking_id IN (SELECT tracking_id FROM parcel_unit WHERE shipment_id = ?)", shipmentId);

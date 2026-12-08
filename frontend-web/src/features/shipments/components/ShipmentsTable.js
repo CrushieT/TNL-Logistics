@@ -6,13 +6,13 @@ import { colors, fonts, spacing, radius } from '../../../theme';
 
 const COLUMNS = [
   { key: 'shipment', label: 'SHIPMENT', flex: 1.45 },
-  { key: 'recipient', label: 'RECIPIENT', flex: 1.25 },
-  { key: 'client', label: 'CLIENT', flex: 1.15 },
+  { key: 'client', label: 'CLIENT', flex: 1.3 },
+  { key: 'notes', label: 'NOTES', flex: 1.15 },
   { key: 'qty', label: 'QTY', flex: 0.55 },
-  { key: 'status', label: 'STATUS', flex: 1.45 },
-  { key: 'vehicle', label: 'VEHICLE', flex: 1.05 },
-  { key: 'payment', label: 'PAYMENT', flex: 0.95 },
-  { key: 'balance', label: 'BALANCE', flex: 0.95 },
+  { key: 'status', label: 'STATUS', flex: 1.4 },
+  { key: 'vehicle', label: 'VEHICLE', flex: 1.0 },
+  { key: 'payment', label: 'PAYMENT', flex: 0.9 },
+  { key: 'balance', label: 'BALANCE', flex: 0.9 },
   { key: 'action', label: '', width: 138 },
 ];
 
@@ -72,11 +72,17 @@ export default function ShipmentsTable({
               <Text style={styles.dateLabel}>{s.dateLabel}</Text>
             </View>
             <View style={[styles.cell, { flex: COLUMNS[1].flex, flexBasis: 0 }]}>
-              <Text style={styles.primaryText}>{s.recipientName}</Text>
-              <Text style={styles.secondaryText}>{s.recipientContact}</Text>
+              <Text style={styles.primaryText}>{s.clientName || s.client || s.recipientName || '—'}</Text>
+              {s.recipientContact ? <Text style={styles.secondaryText}>{s.recipientContact}</Text> : null}
             </View>
             <View style={[styles.cell, { flex: COLUMNS[2].flex, flexBasis: 0 }]}>
-              <Text style={styles.primaryText}>{s.clientName || s.client}</Text>
+              <Text
+                style={s.description?.trim() ? styles.notesText : styles.notesEmpty}
+                numberOfLines={2}
+                ellipsizeMode="tail"
+              >
+                {s.description?.trim() || '—'}
+              </Text>
             </View>
             <View style={[styles.cell, { flex: COLUMNS[3].flex, flexBasis: 0 }]}>
               <Text style={styles.primaryText}>{s.quantity} pcs</Text>
@@ -302,6 +308,18 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.inkFaint,
     marginTop: 2,
+  },
+  notesText: {
+    fontFamily: fonts.sans,
+    fontSize: 13,
+    color: colors.inkSoft,
+    lineHeight: 18,
+    overflowWrap: 'anywhere',
+  },
+  notesEmpty: {
+    fontFamily: fonts.mono,
+    fontSize: 12.5,
+    color: colors.inkFaint,
   },
   rollupText: {
     fontFamily: fonts.sans,
