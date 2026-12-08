@@ -111,6 +111,11 @@ class FourRoleAuthorizationIntegrationTest {
             mockMvc.perform(delete("/api/v1/shipments/SHP-NOT-USED")
                             .with(user(identity[0]).roles(identity[1])))
                     .andExpect(status().isForbidden());
+            mockMvc.perform(put("/api/v1/parcel-units/TRK-NOT-USED/dimensions")
+                            .with(user(identity[0]).roles(identity[1]))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"weightKg\":2.5,\"lengthCm\":40,\"widthCm\":30,\"heightCm\":25,\"recalculateShippingFee\":false}"))
+                    .andExpect(status().isForbidden());
         }
 
         mockMvc.perform(get("/api/v1/tracking-events/mine").with(user("USR-FIELD").roles("COURIER_STAFF")))

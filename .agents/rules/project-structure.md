@@ -197,7 +197,7 @@ tnl-logistics/
 │   │   │   └── settings.js          # Screen 28 System Settings
 │   │   ├── components/              # Shared design system (common/ atoms & Skeleton, layout/ AppShell, Sidebar, SignOutModal, navScrollPosition.mjs)
 │   │   ├── features/                # Domain modules
-│   │   │   ├── shipments/           # ClientSelectDropdown, ParcelUnitsEditor, ShipmentPricingSummary, EditShipmentModal, DeleteShipmentModal, shipmentEditValidation.mjs, parcelPagination.mjs, registrationCalculations.mjs, PrintLabelsModal, LabelPreview, durable outbox & isolated thermal print service
+│   │   │   ├── shipments/           # ClientSelectDropdown, ParcelUnitsEditor, ShipmentPricingSummary, EditShipmentModal, DeleteShipmentModal, EditParcelDimensionsModal, shipmentEditValidation.mjs, parcelDimensionValidation.mjs, parcelPagination.mjs, registrationCalculations.mjs, PrintLabelsModal, LabelPreview, durable outbox & isolated thermal print service
 │   │   │   ├── reports/             # Operational & financial report cards, PrintableReportDocument, reportPrintModel.mjs
 │   │   │   ├── collections/         # SOA components, API services, pagination, and hardened two-copy statementPrintModel.mjs
 │   │   │   ├── waybills/            # Waybill table, manifest, directory helpers, API client, and two-copy print service

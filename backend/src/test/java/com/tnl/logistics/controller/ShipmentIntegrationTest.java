@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tnl.logistics.config.JwtTokenProvider;
 import com.tnl.logistics.dto.ParcelUnitDetailResponse;
+import com.tnl.logistics.dto.ParcelUnitDimensionUpdateRequest;
 import com.tnl.logistics.dto.ParcelUnitRequest;
 import com.tnl.logistics.dto.PrintLabelRequest;
 import com.tnl.logistics.dto.ShipmentDetailResponse;
@@ -2487,5 +2488,178 @@ public class ShipmentIntegrationTest {
                         .header("Authorization", adminToken))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SHIPMENT_HAS_WAYBILL"));
+    }
+
+    private ParcelUnitDimensionUpdateRequest buildDimensionUpdate(
+            String weightKg, String lengthCm, String widthCm, String heightCm, boolean recalculateFee) {
+        ParcelUnitDimensionUpdateRequest request = new ParcelUnitDimensionUpdateRequest();
+        request.setWeightKg(new BigDecimal(weightKg));
+        request.setLengthCm(new BigDecimal(lengthCm));
+        request.setWidthCm(new BigDecimal(widthCm));
+        request.setHeightCm(new BigDecimal(heightCm));
+        request.setRecalculateShippingFee(recalculateFee);
+        return request;
+    }
+
+    @Test
+    public void testAdminCanEditParcelUnitDimensionsWithoutAndWithFeeRecalculation() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", officeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createMobileRegistrationRequest())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        ShipmentResponse createdShipment = objectMapper.readValue(created.getResponse().getContentAsString(), ShipmentResponse.class);
+        String firstTrackingId = createdShipment.getTrackingIds().get(0);
+
+        // Initial: 2 units each 1.25 kg, 40x30x25 cm -> actual 2.50 kg, vol 12.00 kg, billable 12.00 kg, shippingFee 1200.00, other 20.00, total 1220.00
+        // Update unit 1 to 20.00 kg, 50x40x30 cm (60,000 cm3 -> 0.0600 m3) WITHOUT fee recalculation
+        // Shipment totals: actual = 21.25 kg, totalVolCm3 = 90,000 -> volWeight = 18.00 kg, billable = 21.25 kg
+        ParcelUnitDimensionUpdateRequest metricsOnly = buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", false);
+        mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(metricsOnly)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalActualWeight").value(21.25))
+                .andExpect(jsonPath("$.totalVolumetricWeight").value(18.00))
+                .andExpect(jsonPath("$.billableWeight").value(21.25))
+                .andExpect(jsonPath("$.shippingFee").value(1200.00))
+                .andExpect(jsonPath("$.totalAmount").value(1220.00))
+                .andExpect(jsonPath("$.units[0].weightKg").value(20.00))
+                .andExpect(jsonPath("$.units[0].lengthCm").value(50.00))
+                .andExpect(jsonPath("$.units[0].widthCm").value(40.00))
+                .andExpect(jsonPath("$.units[0].heightCm").value(30.00))
+                .andExpect(jsonPath("$.units[0].volumeCbm").value(0.06))
+                .andExpect(jsonPath("$.units[0].canEditDimensions").value(true));
+
+        // Now recalculate shipping fee: billable 21.25 * rate 100.00 = 2125.00, total = 2125.00 + 20.00 = 2145.00
+        ParcelUnitDimensionUpdateRequest withRecalc = buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true);
+        mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(withRecalc)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shippingFee").value(2125.00))
+                .andExpect(jsonPath("$.totalAmount").value(2145.00))
+                .andExpect(jsonPath("$.balance").value(2145.00));
+    }
+
+    @Test
+    public void testAdminEditParcelDimensionsRejectsRecalculationBelowRecordedPayments() throws Exception {
+        MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", officeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createMobileRegistrationRequest())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        ShipmentResponse createdShipment = objectMapper.readValue(created.getResponse().getContentAsString(), ShipmentResponse.class);
+        String firstTrackingId = createdShipment.getTrackingIds().get(0);
+
+        Shipment persisted = shipmentRepository.findById(createdShipment.getShipmentId()).orElseThrow();
+        paymentRepository.saveAndFlush(new Payment(persisted, new BigDecimal("1000.00"), PaymentMethod.CASH, LocalDate.now()));
+
+        // Shrinking unit 1 to 1.00 kg, 10x10x10 cm -> totalVolCm3 = 31,000 -> volWeight = 6.20 kg, billable = 6.20 -> fee 620 + 20 = 640 < 1000 paid
+        ParcelUnitDimensionUpdateRequest shrinkWithRecalc = buildDimensionUpdate("1.00", "10.00", "10.00", "10.00", true);
+        mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(shrinkWithRecalc)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TOTAL_BELOW_PAYMENTS"));
+
+        // Without fee recalculation, metrics update succeeds while preserving shipping fee and total
+        shrinkWithRecalc.setRecalculateShippingFee(false);
+        mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(shrinkWithRecalc)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.billableWeight").value(6.20))
+                .andExpect(jsonPath("$.totalAmount").value(1220.00));
+    }
+
+    @Test
+    public void testAdminEditParcelDimensionsBlockedBySoaAndWaybillAndStaleRevision() throws Exception {
+        // Missing tracking ID -> 404
+        mockMvc.perform(put("/api/v1/parcel-units/TRK-2026-999999/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("2.00", "20.00", "20.00", "20.00", false))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("PARCEL_NOT_FOUND"));
+
+        // Invalid negative weight -> 400
+        mockMvc.perform(put("/api/v1/parcel-units/TRK-2026-999999/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("0.00", "20.00", "20.00", "20.00", false))))
+                .andExpect(status().isBadRequest());
+
+        MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", officeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createMobileRegistrationRequest())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        ShipmentResponse createdShipment = objectMapper.readValue(created.getResponse().getContentAsString(), ShipmentResponse.class);
+        String tracking1 = createdShipment.getTrackingIds().get(0);
+        String tracking2 = createdShipment.getTrackingIds().get(1);
+
+        // Stale expectedRevision -> 409 PARCEL_REVISION_CONFLICT
+        ParcelUnitDimensionUpdateRequest staleRev = buildDimensionUpdate("5.00", "30.00", "20.00", "20.00", false);
+        staleRev.setExpectedRevision(999L);
+        mockMvc.perform(put("/api/v1/parcel-units/" + tracking1 + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(staleRev)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PARCEL_REVISION_CONFLICT"));
+
+        // Split waybill: assign only parcel 1 to a waybill -> parcel 1 blocked, parcel 2 still editable
+        Shipment shipmentEntity = shipmentRepository.findById(createdShipment.getShipmentId()).orElseThrow();
+        AppUser adminStaff = entityManager.find(AppUser.class, "USR-ADMIN");
+        Waybill waybill = waybillRepository.saveAndFlush(new Waybill("WYB-2026-0077", shipmentEntity, adminStaff, "Split Hauler"));
+        ParcelUnit parcel1 = parcelUnitRepository.findById(tracking1).orElseThrow();
+        parcel1.setWaybill(waybill);
+        parcelUnitRepository.saveAndFlush(parcel1);
+
+        mockMvc.perform(get("/api/v1/shipments/" + shipmentEntity.getShipmentId())
+                        .header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.units[0].canEditDimensions").value(false))
+                .andExpect(jsonPath("$.units[1].canEditDimensions").value(true));
+
+        mockMvc.perform(put("/api/v1/parcel-units/" + tracking1 + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("5.00", "30.00", "20.00", "20.00", false))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PARCEL_HAS_WAYBILL"));
+
+        mockMvc.perform(put("/api/v1/parcel-units/" + tracking2 + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("5.00", "30.00", "20.00", "20.00", false))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.units[1].weightKg").value(5.00));
+
+        // SOA lock blocks even the unassigned sibling parcel 2
+        WeeklyCollection collection = weeklyCollectionRepository.saveAndFlush(new WeeklyCollection(
+                "WC-DIM-001", shipmentEntity.getClient(), LocalDate.now().minusDays(6), LocalDate.now(),
+                shipmentEntity.getTotalAmount(), BigDecimal.ZERO, shipmentEntity.getTotalAmount(), "FOR_COLLECTION"));
+        soaRepository.saveAndFlush(new Soa(
+                "SOA-2026-0077", null, collection, shipmentEntity.getClient(),
+                BigDecimal.ZERO, shipmentEntity.getTotalAmount(), BigDecimal.ZERO, null,
+                BigDecimal.ZERO, shipmentEntity.getTotalAmount(), "Admin", LocalDate.now(), null));
+        shipmentEntity.setStatementId("SOA-2026-0077");
+        shipmentRepository.saveAndFlush(shipmentEntity);
+
+        mockMvc.perform(put("/api/v1/parcel-units/" + tracking2 + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("6.00", "30.00", "20.00", "20.00", false))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("SHIPMENT_SOA_LOCKED"));
     }
 }

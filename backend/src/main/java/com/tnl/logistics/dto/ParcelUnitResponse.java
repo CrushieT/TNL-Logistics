@@ -39,6 +39,8 @@ public class ParcelUnitResponse {
     private BigDecimal widthCm;
     private BigDecimal heightCm;
     private BigDecimal volumeCbm;
+    private boolean canEditDimensions;
+    private String editDimensionsBlockedReason;
 
     public ParcelUnitResponse() {}
 
@@ -90,4 +92,10 @@ public class ParcelUnitResponse {
 
     public BigDecimal getVolumeCbm() { return volumeCbm; }
     public void setVolumeCbm(BigDecimal volumeCbm) { this.volumeCbm = volumeCbm; }
+
+    public boolean isCanEditDimensions() { return canEditDimensions; }
+    public void setCanEditDimensions(boolean canEditDimensions) { this.canEditDimensions = canEditDimensions; }
+
+    public String getEditDimensionsBlockedReason() { return editDimensionsBlockedReason; }
+    public void setEditDimensionsBlockedReason(String editDimensionsBlockedReason) { this.editDimensionsBlockedReason = editDimensionsBlockedReason; }
 }
