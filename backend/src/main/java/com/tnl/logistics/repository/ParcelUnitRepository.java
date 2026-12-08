@@ -22,6 +22,9 @@ public interface ParcelUnitRepository extends JpaRepository<ParcelUnit, String> 
     @Query("SELECT p FROM ParcelUnit p WHERE p.trackingId = :trackingId")
     Optional<ParcelUnit> findByIdWithPessimisticLock(@Param("trackingId") String trackingId);
 
+    @Query("SELECT p.shipment.shipmentId FROM ParcelUnit p WHERE p.trackingId = :trackingId")
+    Optional<String> findShipmentIdByTrackingId(@Param("trackingId") String trackingId);
+
     List<ParcelUnit> findByShipment_ShipmentIdOrderBySeqAsc(String shipmentId);
 
     List<ParcelUnit> findByWaybill_WaybillIdOrderBySeqAsc(String waybillId);
