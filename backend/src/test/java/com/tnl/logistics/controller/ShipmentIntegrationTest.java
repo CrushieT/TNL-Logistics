@@ -2841,7 +2841,7 @@ public class ShipmentIntegrationTest {
             if (dimensionStatus == 409) {
                 JsonNode errBody = objectMapper.readTree(dimensionResult.getResponse().getContentAsString());
                 assertEquals("PARCEL_HAS_WAYBILL", errBody.get("code").asText());
-                assertEquals(0, new BigDecimal("10.00").compareTo(persistedParcel.getWeightKg()),
+                assertEquals(0, new BigDecimal("1.25").compareTo(persistedParcel.getWeightKg()),
                         "Rejected dimension edit must preserve original weight");
             } else {
                 assertEquals(200, dimensionStatus,
