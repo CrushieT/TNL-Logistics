@@ -244,7 +244,7 @@ export default function EditParcelDimensionsModal({ visible, shipment, unit, onC
                     <View style={styles.toggleCopy}>
                       <Text style={styles.toggleTitle}>Recalculate shipping fee</Text>
                       <Text style={styles.toggleHelper}>
-                        Uses snapshotted rate ({formatPeso(shipment.appliedRatePerKilo)}/kg). Leave off to preserve manual fees.
+                        Uses client rate ({formatPeso(shipment.appliedRatePerKilo)}/kg). Leave off to preserve manual fees.
                       </Text>
                     </View>
                     <Switch

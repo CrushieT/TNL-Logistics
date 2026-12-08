@@ -11,11 +11,13 @@ import {
 } from 'react-native';
 import ClientSelectDropdown from './ClientSelectDropdown';
 import { listClients } from '../../clients/services/clientApi';
+import { getShipmentCalculationSettings } from '../services/shipmentApi';
 import {
   MAX_ROUTE_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   buildInitialEditForm,
   validateShipmentEditForm,
+  calculateShippingFeeForRate,
   buildShipmentUpdatePayload,
 } from '../shipmentEditValidation.mjs';
 import { colors, fonts, spacing, radius, type } from '../../../theme';
@@ -34,13 +36,46 @@ export default function EditShipmentModal({ visible, shipment, onClose, onSave }
   const [fieldErrors, setFieldErrors] = useState({});
   const [serverError, setServerError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [clientRateState, setClientRateState] = useState({ status: 'idle', ratePerKilo: null });
 
   useEffect(() => {
     if (!visible || !shipment) return;
     setForm(buildInitialEditForm(shipment));
     setFieldErrors({});
     setServerError(null);
+    setClientRateState({ status: 'idle', ratePerKilo: null });
   }, [visible, shipment]);
+
+  useEffect(() => {
+    if (!visible || !shipment || shipment.soaLocked) {
+      setClientRateState({ status: 'idle', ratePerKilo: null });
+      return;
+    }
+    const targetClientId = String(form.clientId || '').trim();
+    const originalClientId = String(shipment.clientId || '').trim();
+    if (!targetClientId || targetClientId === originalClientId) {
+      setClientRateState({ status: 'idle', ratePerKilo: null });
+      return;
+    }
+    let active = true;
+    setClientRateState({ status: 'loading', ratePerKilo: null });
+    getShipmentCalculationSettings(targetClientId)
+      .then((settings) => {
+        if (!active) return;
+        const rate = settings?.ratePerKilo != null ? Number(settings.ratePerKilo) : null;
+        setClientRateState({
+          status: rate && Number.isFinite(rate) && rate > 0 ? 'ready' : 'unavailable',
+          ratePerKilo: rate && Number.isFinite(rate) && rate > 0 ? rate : null,
+        });
+      })
+      .catch(() => {
+        if (!active) return;
+        setClientRateState({ status: 'unavailable', ratePerKilo: null });
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, shipment, form.clientId]);
 
   useEffect(() => {
     if (!visible || !shipment || shipment.soaLocked) return;
@@ -97,6 +132,11 @@ export default function EditShipmentModal({ visible, shipment, onClose, onSave }
 
   const isSoaLocked = Boolean(shipment.soaLocked);
   const amountPaid = Number(shipment.amountPaid || 0);
+  const billableWeight = Number(shipment.billableWeightKg ?? shipment.billableWeight ?? 0);
+  const isClientChanged = String(form.clientId || '').trim() !== String(shipment.clientId || '').trim();
+  const suggestedClientFee = !isSoaLocked && isClientChanged && clientRateState.status === 'ready'
+    ? calculateShippingFeeForRate(billableWeight, clientRateState.ratePerKilo)
+    : null;
   const previewTotal = validation.totalAmount !== null ? validation.totalAmount : Number(shipment.totalAmount || 0);
   const previewBalance = Math.max(0, previewTotal - amountPaid);
 
@@ -264,6 +304,37 @@ export default function EditShipmentModal({ visible, shipment, onClose, onSave }
             {/* Pricing Section */}
             <View style={styles.divider} />
             <Text style={styles.sectionTitle}>PRICING</Text>
+
+            {!isSoaLocked && isClientChanged ? (
+              <View style={styles.clientRateBox}>
+                {clientRateState.status === 'loading' ? (
+                  <Text style={styles.clientRateMeta}>Checking selected client rate per kilo...</Text>
+                ) : clientRateState.status === 'ready' && suggestedClientFee ? (
+                  <View style={styles.clientRateRow}>
+                    <View style={styles.clientRateCopy}>
+                      <Text style={styles.clientRateTitle}>
+                        NEW CLIENT RATE: {formatPeso(clientRateState.ratePerKilo)}/KG
+                      </Text>
+                      <Text style={styles.clientRateMeta}>
+                        Calculated fee for {billableWeight.toFixed(2)} kg: {formatPeso(suggestedClientFee.feeAmount)}. Saving will also update the rate used for future parcel recalculations.
+                      </Text>
+                    </View>
+                    <Pressable
+                      style={styles.applyRateBtn}
+                      onPress={() => updateField('shippingFee', suggestedClientFee.editableValue)}
+                    >
+                      <Text style={styles.applyRateBtnText}>
+                        Apply {formatPeso(suggestedClientFee.feeAmount)}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : clientRateState.status === 'unavailable' ? (
+                  <Text style={styles.clientRateMeta}>
+                    Rate per kilo unavailable for this client — enter shipping fee manually if needed.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
 
             <View style={styles.row}>
               <View style={[styles.fieldGroup, styles.halfCol]}>
@@ -527,6 +598,52 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     color: colors.inkSoft,
     letterSpacing: 0.8,
+  },
+  clientRateBox: {
+    backgroundColor: '#F2F0E8',
+    borderWidth: 1,
+    borderColor: '#C8C5B9',
+    borderRadius: radius.sm,
+    padding: spacing.md,
+  },
+  clientRateRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  clientRateCopy: {
+    flex: 1,
+    minWidth: 200,
+    gap: 2,
+  },
+  clientRateTitle: {
+    ...type.label,
+    fontFamily: fonts.mono,
+    fontSize: 10.5,
+    color: colors.ink,
+    letterSpacing: 0.6,
+  },
+  clientRateMeta: {
+    fontFamily: fonts.sans,
+    fontSize: 11.5,
+    color: colors.inkSoft,
+    lineHeight: 16,
+  },
+  applyRateBtn: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: '#3A3A36',
+    borderRadius: radius.sm,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+  },
+  applyRateBtnText: {
+    fontFamily: fonts.mono,
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.ink,
   },
   summaryBox: {
     backgroundColor: '#F2F0E8',

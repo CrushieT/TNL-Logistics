@@ -2662,4 +2662,100 @@ public class ShipmentIntegrationTest {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("SHIPMENT_SOA_LOCKED"));
     }
+
+    @Test
+    public void testChangingClientSyncsAppliedRateForSubsequentDimensionFeeRecalculation() throws Exception {
+        Client vipClient = new Client("CL-VIP", "VIP Client", "Legazpi", "09187776666", "vip@acme.com", ChargeModel.FLAT, true);
+        vipClient.setRatePerKilo(new BigDecimal("250.00"));
+        clientRepository.saveAndFlush(vipClient);
+
+        Client regularClient = clientRepository.saveAndFlush(
+                new Client("CL-REG", "Regular Client", "Naga", "09187775555", "reg@acme.com", ChargeModel.FLAT, true));
+
+        MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", officeToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createMobileRegistrationRequest())))
+                .andExpect(status().isCreated())
+                .andReturn();
+        ShipmentResponse createdShipment = objectMapper.readValue(created.getResponse().getContentAsString(), ShipmentResponse.class);
+        String shipmentId = createdShipment.getShipmentId();
+        String firstTrackingId = createdShipment.getTrackingIds().get(0);
+
+        // 1. Switch client from CL-001 (global 100/kg) to CL-VIP (250/kg)
+        mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-VIP", new BigDecimal("1200.00"), new BigDecimal("20.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.clientId").value("CL-VIP"))
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(250.00));
+
+        // Parcel dimension recalculation uses new VIP rate (21.25 kg * 250.00 = 5312.50, total = 5332.50)
+        mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(250.00))
+                .andExpect(jsonPath("$.billableWeight").value(21.25))
+                .andExpect(jsonPath("$.shippingFee").value(5312.50))
+                .andExpect(jsonPath("$.totalAmount").value(5332.50));
+
+        // 2. Unchanged client preserves original appliedRatePerKilo even if VIP client rate changes later
+        vipClient.setRatePerKilo(new BigDecimal("300.00"));
+        clientRepository.saveAndFlush(vipClient);
+        mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-VIP", new BigDecimal("5312.50"), new BigDecimal("20.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(250.00));
+
+        // 3. Switch from VIP (250/kg) to Regular (client rate null -> global 100/kg)
+        mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest(regularClient.getClientId(), new BigDecimal("5312.50"), new BigDecimal("20.00")))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.clientId").value("CL-REG"))
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(100.00));
+
+        // Recalculation now uses global 100/kg (21.25 kg * 100.00 = 2125.00, total = 2145.00)
+        mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(100.00))
+                .andExpect(jsonPath("$.shippingFee").value(2125.00))
+                .andExpect(jsonPath("$.totalAmount").value(2145.00));
+
+        // 4. Target client with no client rate and no global rate clears appliedRatePerKilo to null (no stale rate leakage)
+        SystemSetting setting = systemSettingRepository.findById(SystemSetting.DEFAULT_SETTING_ID).orElseThrow();
+        try {
+            setting.setRatePerKilo(null);
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+
+            mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
+                            .header("Authorization", adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-001", new BigDecimal("2125.00"), new BigDecimal("20.00")))))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.clientId").value("CL-001"))
+                    .andExpect(jsonPath("$.appliedRatePerKilo").doesNotExist());
+
+            mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
+                            .header("Authorization", adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true))))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("RATE_PER_KILO_NOT_CONFIGURED"));
+        } finally {
+            setting.setRatePerKilo(new BigDecimal("100.00"));
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+        }
+    }
 }

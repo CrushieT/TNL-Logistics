@@ -704,6 +704,7 @@ public class ShipmentServiceImpl implements ShipmentService {
             shipment.setRecipientName(targetClient.getName());
             shipment.setRecipientContact(targetClient.getContactNumber());
             shipment.setRecipientAddress(targetClient.getAddress());
+            shipment.setAppliedRatePerKilo(resolveRatePerKilo(targetClient));
         }
 
         BigDecimal totalPaid = payments.stream()

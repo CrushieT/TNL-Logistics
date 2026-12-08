@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildInitialEditForm,
   validateShipmentEditForm,
+  calculateShippingFeeForRate,
   buildShipmentUpdatePayload,
 } from '../src/features/shipments/shipmentEditValidation.mjs';
 import {
@@ -157,4 +158,20 @@ test('responseCache invalidates shipment and dashboard slots on SHIPMENT_UPDATED
   invalidateBusinessEvent('SHIPMENT_DELETED');
   assert.equal(getCacheRevision(CACHE_SLOTS.SHIPMENTS), beforeShipments + 2);
   assert.equal(getCacheRevision(CACHE_SLOTS.DASHBOARD), beforeDashboard + 2);
+});
+
+test('calculateShippingFeeForRate computes fixed-point half-up fee and rejects invalid inputs', () => {
+  assert.deepEqual(calculateShippingFeeForRate(21.25, 250), {
+    feeCents: 531250,
+    feeAmount: 5312.5,
+    editableValue: '5312.5',
+  });
+  assert.deepEqual(calculateShippingFeeForRate(1.115, 10.05), {
+    feeCents: 1121,
+    feeAmount: 11.21,
+    editableValue: '11.21',
+  });
+  assert.equal(calculateShippingFeeForRate(0, 250), null);
+  assert.equal(calculateShippingFeeForRate(10, null), null);
+  assert.equal(calculateShippingFeeForRate('bad', 100), null);
 });
