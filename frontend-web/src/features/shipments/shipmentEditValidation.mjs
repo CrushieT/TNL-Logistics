@@ -1,4 +1,4 @@
-import { calculateTotalCents } from './fixedPointPricing.mjs';
+import { calculateTotalCents, parsePositiveDecimal } from './fixedPointPricing.mjs';
 
 export const MAX_ROUTE_LENGTH = 150;
 export const MAX_DESCRIPTION_LENGTH = 120;
@@ -99,6 +99,26 @@ export function validateShipmentEditForm(form = {}, context = {}) {
     errors,
     totalCents,
     totalAmount: totalCents !== null ? totalCents / 100 : null,
+  };
+}
+
+export function calculateShippingFeeForRate(billableWeight, ratePerKilo) {
+  const weightUnits = parsePositiveDecimal(billableWeight);
+  const rateUnits = parsePositiveDecimal(ratePerKilo);
+  if (weightUnits === null || rateUnits === null) {
+    return null;
+  }
+  const denominator = 1000000n; // 10^4 * 10^4 / 100 (cents)
+  const numerator = weightUnits * rateUnits;
+  const feeCents = Number((numerator * 2n + denominator) / (denominator * 2n));
+  if (!Number.isFinite(feeCents) || feeCents < 0 || feeCents > MAX_AMOUNT_CENTS) {
+    return null;
+  }
+  const feeAmount = Number((feeCents / 100).toFixed(2));
+  return {
+    feeCents,
+    feeAmount,
+    editableValue: toEditableDecimalString(feeAmount),
   };
 }
 
