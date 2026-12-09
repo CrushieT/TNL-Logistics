@@ -263,12 +263,6 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                     <Text style={styles.summaryLabel}>Total Billable: </Text>
                     <Text style={styles.summaryValue}>{grouped.totalBillable.toFixed(1)} kg</Text>
                   </Text>
-                  {showPrices && grouped.appliedRatePerKilo != null ? (
-                    <Text style={styles.summaryItem}>
-                      <Text style={styles.summaryLabel}>Rate: </Text>
-                      <Text style={styles.summaryValue}>{formatPesoAmount(grouped.appliedRatePerKilo)}/kg</Text>
-                    </Text>
-                  ) : null}
                   {showPrices ? (
                     <Text style={styles.summaryItem}>
                       <Text style={styles.summaryLabel}>Total Amount: </Text>

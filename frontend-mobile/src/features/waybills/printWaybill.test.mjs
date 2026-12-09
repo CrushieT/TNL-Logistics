@@ -214,7 +214,7 @@ test('buildWaybillHtml toggles priced 4-column mode and unpriced 3-column mode',
   const pricedHtml = buildWaybillHtml(manifest, null, null, 2, { showPrices: true });
   assert.match(pricedHtml, /<th class="th-amount">Amount<\/th>/);
   assert.match(pricedHtml, /₱1,205\.00/);
-  assert.match(pricedHtml, /Rate: <\/span><b class="summary-val">₱120\.50\/kg<\/b>/);
+  assert.doesNotMatch(pricedHtml, /Rate:/);
   assert.match(pricedHtml, /Total Amount: <\/span><b class="summary-val summary-amount">₱2,410\.00<\/b>/);
 
   const unpricedHtml = buildWaybillHtml(manifest, null, null, 2, { showPrices: false });

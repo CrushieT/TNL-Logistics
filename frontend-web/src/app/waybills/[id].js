@@ -152,17 +152,14 @@ export default function WaybillDetailScreen() {
                 </Pressable>
                 <Pressable
                   onPress={() => setShowPrices(false)}
-                  style={[styles.priceModeBtn, styles.priceModeBtnRight, !showPrices && styles.priceModeBtnActive]}
+                  style={[styles.priceModeBtn, !showPrices && styles.priceModeBtnActive]}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: !showPrices }}
                 >
                   <Text style={[styles.priceModeText, !showPrices && styles.priceModeTextActive]}>No Price</Text>
                 </Pressable>
               </View>
-              <Button
-                label={showPrices ? 'Print two A4 copies (With Price)' : 'Print two A4 copies (No Price)'}
-                onPress={printManifest}
-              />
+              <Button label="Print two A4 copies" onPress={printManifest} />
               <ExceptionAction label="Close as All Lost" record={manifest}
                 isAvailable={manifest.status !== 'SIGNED_COMPLETED' && manifest.lostCount > 0
                   && manifest.lostCount === manifest.totalQuantity}
@@ -271,31 +268,37 @@ const styles = StyleSheet.create({
   },
   priceModeGroup: {
     flexDirection: 'row',
-    backgroundColor: colors.canvas,
+    alignItems: 'center',
+    backgroundColor: '#E8E6DC',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#C8C5B9',
     borderRadius: radius.sm,
-    overflow: 'hidden',
+    padding: 3,
+    gap: 2,
   },
   priceModeBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: colors.surface,
-  },
-  priceModeBtnRight: {
-    borderLeftWidth: 1,
-    borderLeftColor: colors.border,
+    minWidth: 88,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: radius.sm - 1,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
   },
   priceModeBtnActive: {
-    backgroundColor: colors.ink,
+    backgroundColor: colors.surface,
+    borderColor: '#8A897F',
   },
   priceModeText: {
-    fontFamily: fonts.mono,
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: fonts.sans,
+    fontSize: 12.5,
+    fontWeight: '600',
     color: colors.inkSoft,
   },
   priceModeTextActive: {
-    color: '#FFFFFF',
+    color: colors.ink,
+    fontWeight: '700',
   },
 });

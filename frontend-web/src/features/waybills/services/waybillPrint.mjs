@@ -262,7 +262,6 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
       <span><span class="summary-label">Total Boxes: </span><b class="summary-val">${grouped.totalBoxes}</b></span>
       <span><span class="summary-label">Total Volume: </span><b class="summary-val">${formatVolumeCm3(displayTotalVolumeCm3)}</b></span>
       <span><span class="summary-label">Total Billable: </span><b class="summary-val">${grouped.totalBillable.toFixed(1)} kg</b></span>
-      ${showPrices && grouped.appliedRatePerKilo != null ? `<span><span class="summary-label">Rate: </span><b class="summary-val">${escapeHtml(formatPesoAmount(grouped.appliedRatePerKilo))}/kg</b></span>` : ''}
       ${showPrices ? `<span><span class="summary-label">Total Amount: </span><b class="summary-val summary-amount">${escapeHtml(formatPesoAmount(grouped.totalAmount))}</b></span>` : ''}
       ${grouped.lostCount > 0 ? `<span><span class="summary-label lost-label">Lost: </span><b class="lost-val">${grouped.lostCount}</b></span>` : ''}
       <span><span class="summary-label">Truck: </span><b class="summary-val">${escapeHtml(manifest.vehiclePlate || manifest.truckPlate || '—')}</b></span>
@@ -283,8 +282,6 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
             <p class="meta-line"><span class="meta-label">Waybill No. </span><span class="meta-mono">${escapeHtml(manifest.waybillId)}</span></p>
             <p class="meta-line"><span class="meta-label">Shipment No. </span><span class="meta-mono">${escapeHtml(manifest.shipmentId)}</span></p>
             <p class="meta-line"><span class="meta-label">Date: </span><span class="meta-val">${escapeHtml(manifest.generatedDate)}</span></p>
-            <p class="meta-line"><span class="meta-label">Status: </span><span class="meta-val">${escapeHtml(manifest.statusLabel || '')}</span></p>
-            <p class="meta-line"><span class="meta-label">Reconciliation: </span><span class="meta-val">Delivered: ${manifest.deliveredCount || 0} | Lost: ${manifest.lostCount || 0}</span></p>
           </div>
           ${returnQr}
           <div class="delivery-col">
