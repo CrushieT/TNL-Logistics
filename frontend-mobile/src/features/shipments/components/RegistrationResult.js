@@ -16,7 +16,6 @@ export function RegistrationResult({ shipment, onRegisterAnother, onHome }) {
   const { isConnected, connectedDevice, printParcelLabels, isPrinting: isPrinterContextPrinting } = usePrinter();
   const [previewVisible, setPreviewVisible] = useState(false);
   const [statusDialog, setStatusDialog] = useState(null);
-  const [confirmReprintVisible, setConfirmReprintVisible] = useState(false);
   const [hasPrintedInSession, setHasPrintedInSession] = useState(false);
   const [canonicalShipment, setCanonicalShipment] = useState(null);
   const [isLoadingDetails, setIsLoadingDetails] = useState(true);
@@ -95,10 +94,10 @@ export function RegistrationResult({ shipment, onRegisterAnother, onHome }) {
         const result = await printParcelLabels(canonicalShipment);
         setHasPrintedInSession(true);
         setStatusDialog({
-          title: result.isVirtual ? 'Simulation Complete' : 'Labels Printed',
-          message: result.isVirtual
-            ? `Simulated ${result.count} labels. No parcel audit records were changed.`
-            : `Printed ${result.count} labels to ${result.device}. Audit status: ${result.auditSyncStatus}.`,
+          title: result.count === 1 ? 'Label Printed' : 'Labels Printed',
+          message: result.auditSyncStatus === 'SYNCED' || result.isVirtual
+            ? `${result.count} ${result.count === 1 ? 'label' : 'labels'} printed on ${result.device}.`
+            : `${result.count} ${result.count === 1 ? 'label' : 'labels'} printed on ${result.device}. Print record will sync automatically.`,
         });
         loadCanonicalShipment();
       } catch (err) {
@@ -123,16 +122,8 @@ export function RegistrationResult({ shipment, onRegisterAnother, onHome }) {
     if (isPrintingRef.current || isPrinting || isPrinterContextPrinting || cooldownSeconds > 0 || isLoadingDetails || !canonicalShipment) {
       return;
     }
-
-    // Precautionary check: If labels have already been printed, prompt for confirmation
-    if (hasPrinted) {
-      setConfirmReprintVisible(true);
-      return;
-    }
-
-    isPrintingRef.current = true;
-    executeActualPrint();
-  }, [canonicalShipment, cooldownSeconds, executeActualPrint, hasPrinted, isLoadingDetails, isPrinting, isPrinterContextPrinting]);
+    setPreviewVisible(true);
+  }, [canonicalShipment, cooldownSeconds, isLoadingDetails, isPrinting, isPrinterContextPrinting]);
 
   // Alias for direct print dispatch compatibility
   const startPrintCountdown = executeActualPrint;
@@ -367,47 +358,28 @@ export function RegistrationResult({ shipment, onRegisterAnother, onHome }) {
       {/* Status Modal */}
       <StatusModal
         visible={Boolean(statusDialog)}
+        eyebrow="PRINT STATUS"
         title={statusDialog?.title}
         message={statusDialog?.message}
         onConfirm={() => setStatusDialog(null)}
       />
 
-      {/* Reprint Confirmation Modal */}
-      <StatusModal
-        visible={confirmReprintVisible}
-        eyebrow="REPRINT CONFIRMATION"
-        title={trackingCount > 1 ? 'Reprint Parcel Labels?' : 'Reprint Parcel Label?'}
-        message={
-          trackingCount > 1
-            ? 'These labels were already printed. A reprint audit event will be logged.'
-            : 'This label was already printed. A reprint audit event will be logged.'
-        }
-        confirmText="REPRINT"
-        cancelText="CANCEL"
-        confirmVariant="primary"
-        onConfirm={() => {
-          if (isPrintingRef.current || isBusy || cooldownSeconds > 0) return;
-          setConfirmReprintVisible(false);
-          isPrintingRef.current = true;
-          executeActualPrint();
-        }}
-        onCancel={() => {
-          setConfirmReprintVisible(false);
-        }}
-      />
-
-      {/* Label Preview Modal (Option A) */}
+      {/* Label Preview Modal */}
       <ThermalLabelPreviewModal
         visible={previewVisible}
         labels={previewLabels}
+        isReprint={hasPrinted}
         onClose={() => setPreviewVisible(false)}
         onAuditComplete={() => {
           setHasPrintedInSession(true);
           loadCanonicalShipment();
         }}
         onPrintDirect={async () => {
+          if (isPrintingRef.current || isPrinting || isPrinterContextPrinting || cooldownSeconds > 0 || !canonicalShipment) {
+            return;
+          }
+          isPrintingRef.current = true;
           setPreviewVisible(false);
-          setHasPrintedInSession(true);
           await executeActualPrint();
         }}
       />

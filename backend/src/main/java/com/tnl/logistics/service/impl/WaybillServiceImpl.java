@@ -38,6 +38,7 @@ public class WaybillServiceImpl implements WaybillService {
     private final com.tnl.logistics.service.ParcelCustodyLocks custodyLocks;
     private final WaybillReconciliationEventRepository reconciliations;
     private final com.tnl.logistics.service.SseService sseService;
+    private final com.tnl.logistics.service.SystemSettingService systemSettingService;
 
     public WaybillServiceImpl(WaybillRepository waybillRepository,
                               ShipmentRepository shipmentRepository,
@@ -47,7 +48,8 @@ public class WaybillServiceImpl implements WaybillService {
                               IdentifierCounterService identifierCounterService,
                               com.tnl.logistics.service.ParcelCustodyLocks custodyLocks,
                               WaybillReconciliationEventRepository reconciliations,
-                              com.tnl.logistics.service.SseService sseService) {
+                              com.tnl.logistics.service.SseService sseService,
+                              com.tnl.logistics.service.SystemSettingService systemSettingService) {
         this.waybillRepository = waybillRepository;
         this.shipmentRepository = shipmentRepository;
         this.parcelUnitRepository = parcelUnitRepository;
@@ -57,6 +59,7 @@ public class WaybillServiceImpl implements WaybillService {
         this.custodyLocks = custodyLocks;
         this.reconciliations = reconciliations;
         this.sseService = sseService;
+        this.systemSettingService = systemSettingService;
     }
 
     @Override
@@ -532,8 +535,22 @@ public class WaybillServiceImpl implements WaybillService {
         resp.setTotalVolumeCbm(totalVolume);
         resp.setBillableWeight(s.getBillableWeight());
         resp.setAppliedVolumetricDivisor(s.getAppliedVolumetricDivisor());
+        resp.setAppliedRatePerKilo(resolveManifestRatePerKilo(s));
+        resp.setShippingFee(s.getShippingFee());
+        resp.setOtherCharges(s.getOtherCharges());
+        resp.setTotalAmount(s.getTotalAmount());
         resp.setParcels(unitResponses);
 
         return resp;
+    }
+
+    private BigDecimal resolveManifestRatePerKilo(Shipment shipment) {
+        if (shipment.getAppliedRatePerKilo() != null) {
+            return shipment.getAppliedRatePerKilo();
+        }
+        if (shipment.getClient() != null && shipment.getClient().getRatePerKilo() != null) {
+            return shipment.getClient().getRatePerKilo();
+        }
+        return systemSettingService != null ? systemSettingService.getRatePerKilo() : null;
     }
 }

@@ -23,6 +23,7 @@ export function ThermalLabelPreviewModal({
   visible,
   labelData,
   labels,
+  isReprint = false,
   onClose,
   onPrintDirect,
   onAuditComplete,
@@ -31,7 +32,8 @@ export function ThermalLabelPreviewModal({
   const {
     isConnected,
     connectedDevice,
-    isVirtualMode,
+    isPrinting: isPrinterPrinting,
+    isConnecting,
     confirmSystemPrint,
     assertCanRecordPrintAudit,
     fetchBranding,
@@ -42,7 +44,9 @@ export function ThermalLabelPreviewModal({
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const [pendingConfirmation, setPendingConfirmation] = React.useState(null);
   const [confirmationNotice, setConfirmationNotice] = React.useState(null);
+  const [isDirectPrinting, setIsDirectPrinting] = React.useState(false);
   const activeSystemPrintRef = React.useRef(null);
+  const directPrintInFlightRef = React.useRef(false);
 
   React.useEffect(() => {
     if (visible) {
@@ -87,6 +91,8 @@ export function ThermalLabelPreviewModal({
       setCurrentIndex(0);
       setPendingConfirmation(null);
       setConfirmationNotice(null);
+      setIsDirectPrinting(false);
+      directPrintInFlightRef.current = false;
     }
   }, [visible]);
 
@@ -177,12 +183,37 @@ export function ThermalLabelPreviewModal({
   };
 
   const handleConfigurePrinter = () => {
+    if (isDirectPrinting) return;
     onClose();
     router.push('/(main)/printer');
   };
 
+  const handleDirectPrintPress = async () => {
+    if (
+      directPrintInFlightRef.current
+      || !isBrandingReady
+      || isDirectPrinting
+      || isPrinterPrinting
+      || isConnecting
+      || typeof onPrintDirect !== 'function'
+    ) {
+      return;
+    }
+    directPrintInFlightRef.current = true;
+    setIsDirectPrinting(true);
+    try {
+      await onPrintDirect();
+    } finally {
+      directPrintInFlightRef.current = false;
+      setIsDirectPrinting(false);
+    }
+  };
+
+  const isThermalActionDisabled = !isBrandingReady || isDirectPrinting || isPrinterPrinting || isConnecting;
+  const isDismissDisabled = isDirectPrinting || brandingLoading;
+
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={isDismissDisabled ? () => {} : onClose}>
       <View style={styles.backdrop}>
         <ScrollView
           style={styles.scrollView}
@@ -192,14 +223,19 @@ export function ThermalLabelPreviewModal({
           <View style={styles.dialogContainer}>
             <View style={styles.dialogHeader}>
               <View>
-                <Text style={styles.dialogEyebrow}>THERMAL LABEL PREVIEW</Text>
+                <Text style={styles.dialogEyebrow}>LABEL PREVIEW</Text>
                 <Text style={styles.dialogTitle}>
                   {labelsList.length > 1
                     ? `${labelsList.length} Shipping Labels`
-                    : '1/4 Sheet Shipping Sticker'}
+                    : 'Shipping Label'}
                 </Text>
               </View>
-              <Pressable onPress={onClose} style={styles.closeBtn} accessibilityLabel="Close preview">
+              <Pressable
+                onPress={isDismissDisabled ? undefined : onClose}
+                disabled={isDismissDisabled}
+                style={[styles.closeBtn, isDismissDisabled && { opacity: 0.4 }]}
+                accessibilityLabel="Close preview"
+              >
                 <Text style={styles.closeBtnText}>X</Text>
               </Pressable>
             </View>
@@ -282,11 +318,11 @@ export function ThermalLabelPreviewModal({
                 </View>
 
                 <View style={styles.metaContainer}>
+                  <Text style={styles.recipientNameText} numberOfLines={2}>
+                    {currentLabel.recipientName}
+                  </Text>
                   <Text style={styles.trackingIdText} selectable>
                     {currentLabel.trackingId}
-                  </Text>
-                  <Text style={styles.recipientNameText} numberOfLines={1}>
-                    {currentLabel.recipientName}
                   </Text>
                   {currentLabel.contactNumber ? (
                     <Text style={styles.recipientContactText}>{currentLabel.contactNumber}</Text>
@@ -329,10 +365,8 @@ export function ThermalLabelPreviewModal({
                 ]}
               />
               <Text style={styles.hardwareText}>
-                {isVirtualMode
-                  ? 'SIMULATION / VIRTUAL DRIVER - no audit records will be changed'
-                  : isConnected
-                  ? `Printer Ready: ${connectedDevice?.name || 'Brother RJ-2035B'}`
+                {isConnected
+                  ? `Printer Ready: ${connectedDevice?.name || 'Thermal Printer'}`
                   : 'Thermal printer not connected'}
               </Text>
             </View>
@@ -356,44 +390,65 @@ export function ThermalLabelPreviewModal({
               </View>
             ) : null}
 
-            {/* Action Buttons */}
-            {!pendingConfirmation ? <View style={styles.actionRow}>
-              {isConnected ? (
-                <PressableScale
-                  disabled={!isBrandingReady}
-                  style={[styles.actionBtnWrapper, !isBrandingReady && { opacity: 0.5 }]}
-                  contentStyle={styles.primaryBtn}
-                  onPress={isBrandingReady ? onPrintDirect : undefined}
-                >
-                  <Text style={styles.primaryBtnText}>
-                    {brandingLoading
-                      ? 'Loading...'
-                      : isVirtualMode
-                      ? `Simulate Print (${labelsList.length})`
-                      : labelsList.length > 1
-                      ? `Print All (${labelsList.length}) to Thermal`
-                      : 'Print to Thermal'}
-                  </Text>
-                </PressableScale>
-              ) : (
-                <PressableScale
-                  style={styles.actionBtnWrapper}
-                  contentStyle={styles.primaryBtn}
-                  onPress={handleConfigurePrinter}
-                >
-                  <Text style={styles.primaryBtnText}>Setup Printer</Text>
-                </PressableScale>
-              )}
+            {isReprint && !pendingConfirmation ? (
+              <Text style={styles.reprintNotice}>
+                Already printed — reprinting will log a reprint audit.
+              </Text>
+            ) : null}
 
-              <PressableScale
-                disabled={!isBrandingReady}
-                style={[styles.actionBtnWrapper, !isBrandingReady && { opacity: 0.5 }]}
-                contentStyle={styles.secondaryBtn}
-                onPress={isBrandingReady ? handleSystemPrint : undefined}
-              >
-                <Text style={styles.secondaryBtnText}>Print via System / PDF</Text>
-              </PressableScale>
-            </View> : null}
+            {/* Action Buttons */}
+            {!pendingConfirmation ? (
+              <View style={styles.actionStack}>
+                {isConnected ? (
+                  <PressableScale
+                    disabled={isThermalActionDisabled}
+                    style={[isThermalActionDisabled && { opacity: 0.5 }]}
+                    contentStyle={styles.primaryBtn}
+                    onPress={isThermalActionDisabled ? undefined : handleDirectPrintPress}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {isDirectPrinting || isPrinterPrinting
+                        ? 'Printing...'
+                        : brandingLoading
+                        ? 'Loading...'
+                        : labelsList.length > 1
+                        ? `${isReprint ? 'Reprint' : 'Print'} ${labelsList.length} Labels`
+                        : isReprint
+                        ? 'Reprint Label'
+                        : 'Print Label'}
+                    </Text>
+                  </PressableScale>
+                ) : (
+                  <PressableScale
+                    disabled={isDirectPrinting}
+                    contentStyle={styles.primaryBtn}
+                    onPress={handleConfigurePrinter}
+                  >
+                    <Text style={styles.primaryBtnText}>Setup Printer</Text>
+                  </PressableScale>
+                )}
+
+                <View style={styles.secondaryActionRow}>
+                  <PressableScale
+                    disabled={isDismissDisabled}
+                    style={[styles.actionBtnWrapper, isDismissDisabled && { opacity: 0.5 }]}
+                    contentStyle={styles.cancelBtn}
+                    onPress={isDismissDisabled ? undefined : onClose}
+                  >
+                    <Text style={styles.cancelBtnText}>Cancel</Text>
+                  </PressableScale>
+
+                  <PressableScale
+                    disabled={!isBrandingReady || isDirectPrinting}
+                    style={[styles.actionBtnWrapper, (!isBrandingReady || isDirectPrinting) && { opacity: 0.5 }]}
+                    contentStyle={styles.secondaryActionBtn}
+                    onPress={isBrandingReady && !isDirectPrinting ? handleSystemPrint : undefined}
+                  >
+                    <Text style={styles.secondaryBtnText}>System / PDF</Text>
+                  </PressableScale>
+                </View>
+              </View>
+            ) : null}
           </View>
         </ScrollView>
       </View>
@@ -430,7 +485,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 8,
+    borderRadius: 4,
     padding: 20,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 6 },
@@ -595,15 +650,16 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   trackingIdText: {
-    fontSize: 14,
+    fontSize: 12.5,
     fontFamily: 'monospace',
-    fontWeight: '800',
-    color: '#000000',
+    fontWeight: '700',
+    color: '#111111',
   },
   recipientNameText: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800',
-    color: '#111111',
+    color: '#000000',
+    lineHeight: 18,
   },
   recipientContactText: {
     fontSize: 11,
@@ -681,6 +737,12 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: colors.inkSoft,
   },
+  reprintNotice: {
+    marginTop: 10,
+    fontSize: 11.5,
+    color: colors.inkSoft,
+    fontWeight: '600',
+  },
   confirmationPanel: {
     marginTop: 16,
     gap: 8,
@@ -698,10 +760,13 @@ const styles = StyleSheet.create({
     color: colors.inkSoft,
     marginBottom: 4,
   },
-  actionRow: {
-    flexDirection: 'row',
-    gap: 10,
+  actionStack: {
+    gap: 8,
     marginTop: 16,
+  },
+  secondaryActionRow: {
+    flexDirection: 'row',
+    gap: 8,
   },
   actionBtnWrapper: {
     flex: 1,
@@ -715,9 +780,32 @@ const styles = StyleSheet.create({
   },
   primaryBtnText: {
     color: '#FFFFFF',
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: '700',
     letterSpacing: 0.3,
+  },
+  cancelBtn: {
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.border,
+    height: 40,
+    borderRadius: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  cancelBtnText: {
+    color: colors.inkSoft,
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  secondaryActionBtn: {
+    borderWidth: 1,
+    borderColor: colors.borderStrong,
+    height: 40,
+    borderRadius: 4,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
   },
   secondaryBtn: {
     borderWidth: 1,
@@ -730,7 +818,7 @@ const styles = StyleSheet.create({
   },
   secondaryBtnText: {
     color: colors.ink,
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
   },
 });

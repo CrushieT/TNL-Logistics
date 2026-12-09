@@ -976,3 +976,45 @@ test('ESC/POS footer keeps original Notes and shipment while omitting populated 
     assert.ok(text.includes('PKG 2 / 3'));
   }
 });
+
+test('ThermalLabelPreviewModal enforces synchronous double-tap lock and recipient-first XP-470B preview layout', () => {
+  const source = readFileSync(new URL('../src/components/common/ThermalLabelPreviewModal.js', import.meta.url), 'utf8');
+
+  assert.match(source, /isPrinting:\s*isPrinterPrinting/);
+  assert.match(source, /isConnecting/);
+  assert.match(source, /directPrintInFlightRef = React\.useRef\(false\)/);
+  assert.match(source, /directPrintInFlightRef\.current\s*=\s*true/);
+  assert.match(source, /handleDirectPrintPress/);
+  assert.match(source, /Printer Ready: \$\{connectedDevice\?\.name \|\| 'Thermal Printer'\}/);
+  assert.doesNotMatch(source, /Brother RJ-2035B/);
+  assert.match(source, /<Text style=\{styles\.cancelBtnText\}>Cancel<\/Text>/);
+  assert.match(source, /System \/ PDF/);
+
+  // Recipient name must appear above tracking ID to match XP-470B TSPL output
+  const recipientIndex = source.indexOf('{currentLabel.recipientName}');
+  const trackingIndex = source.indexOf('{currentLabel.trackingId}', recipientIndex > 0 ? source.indexOf('metaContainer') : 0);
+  assert.ok(recipientIndex > 0 && trackingIndex > recipientIndex, 'Recipient name must render above tracking ID in labelBody');
+});
+
+test('all three mobile print screens open preview before thermal dispatch and enforce ref + cooldown guards', () => {
+  const registrationSource = readFileSync(new URL('../src/features/shipments/components/RegistrationResult.js', import.meta.url), 'utf8');
+  const shipmentDetailSource = readFileSync(new URL('../src/features/shipments/components/ShipmentDetailScreen.js', import.meta.url), 'utf8');
+  const parcelDetailSource = readFileSync(new URL('../src/features/shipments/components/ParcelDetailScreen.js', import.meta.url), 'utf8');
+
+  // RegistrationResult: opens preview on print & reprint confirm, guards onPrintDirect, no premature setHasPrintedInSession(true)
+  assert.match(registrationSource, /const handlePrintLabels = useCallback\(\(\) => \{[\s\S]*?setPreviewVisible\(true\);/);
+  assert.match(registrationSource, /onPrintDirect=\{async \(\) => \{\s*if \(isPrintingRef\.current \|\| isPrinting \|\| isPrinterContextPrinting \|\| cooldownSeconds > 0 \|\| !canonicalShipment\) \{\s*return;\s*\}\s*isPrintingRef\.current = true;\s*setPreviewVisible\(false\);\s*await executeActualPrint\(\);/);
+  assert.match(registrationSource, /await printParcelLabels\(canonicalShipment\)/);
+
+  // ShipmentDetailScreen: opens preview on print & reprint confirm, guards onPrintDirect with ref + cooldown + context
+  assert.match(shipmentDetailSource, /isPrinting:\s*isPrinterContextPrinting/);
+  assert.match(shipmentDetailSource, /const handlePrintAllPress = \(\) => \{[\s\S]*?setPreviewVisible\(true\);/);
+  assert.match(shipmentDetailSource, /onPrintDirect=\{async \(\) => \{\s*if \(isPrintingRef\.current \|\| isPrinting \|\| isPrinterContextPrinting \|\| isCoolingDown \|\| Boolean\(labelDataError\) \|\| units\.length === 0\) \{\s*return;\s*\}\s*setPreviewVisible\(false\);\s*await handlePrintAll\(\);/);
+  assert.match(shipmentDetailSource, /await printParcelLabels\(shipment\)/);
+
+  // ParcelDetailScreen: opens preview on print & reprint confirm, guards onPrintDirect with ref + cooldown + context
+  assert.match(parcelDetailSource, /isPrinting:\s*isPrinterContextPrinting/);
+  assert.match(parcelDetailSource, /const handleReprintPress = \(\) => \{[\s\S]*?setPreviewVisible\(true\);/);
+  assert.match(parcelDetailSource, /onPrintDirect=\{async \(\) => \{\s*if \(isReprintingRef\.current \|\| isReprinting \|\| isPrinterContextPrinting \|\| isCoolingDown \|\| !previewLabel\) \{\s*return;\s*\}\s*setPreviewVisible\(false\);\s*await handleReprint\(\);/);
+  assert.match(parcelDetailSource, /await printParcelLabels\(shipment, \[canonicalUnit\]\)/);
+});

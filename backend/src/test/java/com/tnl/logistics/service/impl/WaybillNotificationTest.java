@@ -29,7 +29,8 @@ class WaybillNotificationTest {
     private final IdentifierCounterService counters = mock(IdentifierCounterService.class);
     private final SseServiceImpl events = new SseServiceImpl(users);
     private final WaybillServiceImpl service = new WaybillServiceImpl(waybills, mock(ShipmentRepository.class), parcels,
-            mock(TrackingEventRepository.class), users, counters, locks, mock(WaybillReconciliationEventRepository.class), events);
+            mock(TrackingEventRepository.class), users, counters, locks, mock(WaybillReconciliationEventRepository.class),
+            events, mock(com.tnl.logistics.service.SystemSettingService.class));
     private final List<Object> sentData = new ArrayList<>();
     private org.mockito.MockedConstruction<SseEmitter> emitters;
     private Shipment shipment;

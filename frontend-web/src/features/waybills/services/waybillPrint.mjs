@@ -68,9 +68,47 @@ export function formatVolumeCm3(volumeCm3) {
   return `${numeric.toLocaleString('en-PH', { maximumFractionDigits: 2 })} cm³`;
 }
 
-export function groupParcelsByBillableWeight(parcels = [], totalQuantity = 0, divisor = 5000) {
+function parseRateToTenThousandths(ratePerKilo) {
+  if (ratePerKilo == null) return null;
+  const raw = String(ratePerKilo).trim();
+  if (!raw) return null;
+  const numeric = Number(raw);
+  if (!Number.isFinite(numeric) || numeric < 0) return null;
+  const normalized = /^\d+(?:\.\d{1,4})?$/.test(raw) ? raw : numeric.toFixed(4);
+  const [wholePart, fracPart = ''] = normalized.split('.');
+  return BigInt(wholePart) * 10000n + BigInt(fracPart.padEnd(4, '0').slice(0, 4));
+}
+
+function computeRowAmountCents(boxes, billableWeight, rateTenThousandths) {
+  if (rateTenThousandths === null) return null;
+  const boxCount = BigInt(boxes);
+  const weightTenths = BigInt(Math.round(billableWeight * 10));
+  const numerator = boxCount * weightTenths * rateTenThousandths;
+  return Number((numerator * 2n + 1000n) / 2000n);
+}
+
+export function formatPesoAmount(amount) {
+  if (amount == null || amount === '') return '—';
+  const numeric = Number(amount);
+  if (!Number.isFinite(numeric)) return '—';
+  return `₱${numeric.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export function groupParcelsByBillableWeight(parcels = [], totalQuantity = 0, divisor = 5000, ratePerKilo = null) {
+  const rateTenThousandths = parseRateToTenThousandths(ratePerKilo);
+  const appliedRatePerKilo = rateTenThousandths !== null ? Number(rateTenThousandths) / 10000 : null;
+
   if (!Array.isArray(parcels) || parcels.length === 0) {
-    return { rows: [], totalBoxes: 0, totalBillable: 0, totalVolumeCm3: 0, lostCount: 0 };
+    return {
+      rows: [],
+      totalBoxes: 0,
+      totalBillable: 0,
+      totalVolumeCm3: 0,
+      lostCount: 0,
+      appliedRatePerKilo,
+      totalAmountCents: appliedRatePerKilo !== null ? 0 : null,
+      totalAmount: appliedRatePerKilo !== null ? 0 : null,
+    };
   }
 
   const groups = new Map();
@@ -121,17 +159,33 @@ export function groupParcelsByBillableWeight(parcels = [], totalQuantity = 0, di
     } else {
       rangeLabel = `${group.boxes} Box${group.boxes > 1 ? 'es' : ''} of ${total}`;
     }
+    const amountCents = computeRowAmountCents(group.boxes, group.billableWeight, rateTenThousandths);
     return {
       rangeLabel,
       boxes: group.boxes,
       billableWeight: group.billableWeight,
+      amountCents,
+      amount: amountCents !== null ? amountCents / 100 : null,
     };
   });
 
   const totalBoxes = rows.reduce((sum, r) => sum + r.boxes, 0);
   const totalBillable = rows.reduce((sum, r) => sum + (r.billableWeight * r.boxes), 0);
+  const totalAmountCents = rateTenThousandths !== null
+    ? rows.reduce((sum, r) => sum + (r.amountCents ?? 0), 0)
+    : null;
+  const totalAmount = totalAmountCents !== null ? totalAmountCents / 100 : null;
 
-  return { rows, totalBoxes, totalBillable, totalVolumeCm3, lostCount };
+  return {
+    rows,
+    totalBoxes,
+    totalBillable,
+    totalVolumeCm3,
+    lostCount,
+    appliedRatePerKilo,
+    totalAmountCents,
+    totalAmount,
+  };
 }
 
 export function paginateGroups(rows = [], itemsPerPage = WAYBILL_ITEMS_PER_PAGE) {
@@ -164,11 +218,12 @@ export function createWaybillPrintSheetSequence(paginatedPages, copies = WAYBILL
   )).flat();
 }
 
-export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, branding = null, copies = WAYBILL_PRINT_COPY_COUNT) {
+export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, branding = null, copies = WAYBILL_PRINT_COPY_COUNT, options = {}) {
   if (!manifest?.waybillId || !Array.isArray(manifest.parcels) || manifest.parcels.length === 0) {
     throw new Error('A generated waybill with manifest units is required');
   }
 
+  const showPrices = options?.showPrices !== false;
   const brand = branding || manifest;
   const companyName = escapeHtml((brand?.companyName || 'TC & CT INTEGRATED LOGISTICS').toUpperCase());
   const companySubtext = `${escapeHtml(brand?.companyAddress || 'Manila Central Hub')} | ${escapeHtml(brand?.companyContact || '0917-555-0000')} | ${escapeHtml(brand?.billingEmail || 'billing@tcct.ph')}`;
@@ -177,7 +232,7 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
 
   const divisor = manifest.appliedVolumetricDivisor ?? 5000;
   const totalQuantity = manifest.totalQuantity || manifest.parcels.length;
-  const grouped = groupParcelsByBillableWeight(manifest.parcels, totalQuantity, divisor);
+  const grouped = groupParcelsByBillableWeight(manifest.parcels, totalQuantity, divisor, manifest.appliedRatePerKilo);
   const paginatedPages = paginateGroups(grouped.rows);
   const printSheets = createWaybillPrintSheetSequence(paginatedPages, copies);
 
@@ -188,10 +243,10 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
 
     const renderColumnTable = (columnItems, isRightColumn = false) => {
       const rows = columnItems.map((group) => (
-        `<tr><td class="td-pkg-range">${escapeHtml(group.rangeLabel)}</td><td class="td-boxes">${group.boxes}</td><td class="td-bw">${group.billableWeight.toFixed(1)} kg</td></tr>`
+        `<tr><td class="td-pkg-range">${escapeHtml(group.rangeLabel)}</td><td class="td-boxes">${group.boxes}</td><td class="td-bw">${group.billableWeight.toFixed(1)} kg</td>${showPrices ? `<td class="td-amount">${escapeHtml(formatPesoAmount(group.amount))}</td>` : ''}</tr>`
       )).join('');
 
-      return `<table class="manifest-table${isRightColumn && columnItems.length === 0 ? ' empty-col' : ''}"><thead><tr><th class="th-pkg-range">Packages</th><th class="th-boxes">Boxes</th><th class="th-bw">Billable Wt.</th></tr></thead><tbody>${rows}</tbody></table>`;
+      return `<table class="manifest-table${showPrices ? ' priced-table' : ''}${isRightColumn && columnItems.length === 0 ? ' empty-col' : ''}"><thead><tr><th class="th-pkg-range">Packages</th><th class="th-boxes">Boxes</th><th class="th-bw">Billable Wt.</th>${showPrices ? '<th class="th-amount">Amount</th>' : ''}</tr></thead><tbody>${rows}</tbody></table>`;
     };
 
     const leftTable = renderColumnTable(leftItems, false);
@@ -207,6 +262,7 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
       <span><span class="summary-label">Total Boxes: </span><b class="summary-val">${grouped.totalBoxes}</b></span>
       <span><span class="summary-label">Total Volume: </span><b class="summary-val">${formatVolumeCm3(displayTotalVolumeCm3)}</b></span>
       <span><span class="summary-label">Total Billable: </span><b class="summary-val">${grouped.totalBillable.toFixed(1)} kg</b></span>
+      ${showPrices ? `<span><span class="summary-label">Total Amount: </span><b class="summary-val summary-amount">${escapeHtml(formatPesoAmount(grouped.totalAmount))}</b></span>` : ''}
       ${grouped.lostCount > 0 ? `<span><span class="summary-label lost-label">Lost: </span><b class="lost-val">${grouped.lostCount}</b></span>` : ''}
       <span><span class="summary-label">Truck: </span><b class="summary-val">${escapeHtml(manifest.vehiclePlate || manifest.truckPlate || '—')}</b></span>
     </div>` : '';
@@ -226,8 +282,6 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
             <p class="meta-line"><span class="meta-label">Waybill No. </span><span class="meta-mono">${escapeHtml(manifest.waybillId)}</span></p>
             <p class="meta-line"><span class="meta-label">Shipment No. </span><span class="meta-mono">${escapeHtml(manifest.shipmentId)}</span></p>
             <p class="meta-line"><span class="meta-label">Date: </span><span class="meta-val">${escapeHtml(manifest.generatedDate)}</span></p>
-            <p class="meta-line"><span class="meta-label">Status: </span><span class="meta-val">${escapeHtml(manifest.statusLabel || '')}</span></p>
-            <p class="meta-line"><span class="meta-label">Reconciliation: </span><span class="meta-val">Delivered: ${manifest.deliveredCount || 0} | Lost: ${manifest.lostCount || 0}</span></p>
           </div>
           ${returnQr}
           <div class="delivery-col">
@@ -290,11 +344,17 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
     th { border-bottom: 1.5px solid #111; font-family: monospace; font-size: 10.5px; text-transform: uppercase; font-weight: bold; letter-spacing: 0.5px; }
     td { font-size: 10.5px; }
     .th-pkg-range, .td-pkg-range { width: 52%; font-family: monospace; font-weight: bold; font-size: 10.5px; }
-    .th-boxes, .td-boxes { width: 20%; text-align: center; font-weight: bold; font-size: 10.5px; }
-    .th-bw, .td-bw { width: 28%; text-align: right; font-family: monospace; font-weight: bold; font-size: 10.5px; }
-    .summary-row { display: flex; justify-content: space-between; padding: 2mm 0; border-top: 1px solid #E1DFD5; border-bottom: 1px solid #E1DFD5; margin: 3mm 0 1.5mm 0; font-size: 11px; }
+    .th-boxes, .td-boxes { width: 20%; text-align: center; font-weight: bold; font-size: 10.5px; white-space: nowrap; }
+    .th-bw, .td-bw { width: 28%; text-align: right; font-family: monospace; font-weight: bold; font-size: 10.5px; white-space: nowrap; }
+    .priced-table th, .priced-table td { padding: 1.4mm 1.2mm; font-size: 9.5px; }
+    .priced-table .th-pkg-range, .priced-table .td-pkg-range { width: 38%; font-size: 9.5px; }
+    .priced-table .th-boxes, .priced-table .td-boxes { width: 12%; font-size: 9.5px; }
+    .priced-table .th-bw, .priced-table .td-bw { width: 22%; font-size: 9.5px; }
+    .priced-table .th-amount, .priced-table .td-amount { width: 28%; text-align: right; font-family: monospace; font-weight: bold; font-size: 9.5px; white-space: nowrap; }
+    .summary-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.5mm 4mm; padding: 2mm 0; border-top: 1px solid #E1DFD5; border-bottom: 1px solid #E1DFD5; margin: 3mm 0 1.5mm 0; font-size: 11px; }
     .summary-label { color: #555; }
     .summary-val { font-weight: bold; color: #111; }
+    .summary-amount { font-family: monospace; }
     .lost-label { color: #c00; font-weight: bold; }
     .lost-val { color: #c00; font-weight: bold; }
     footer { display: flex; justify-content: space-between; margin-top: 4mm; }

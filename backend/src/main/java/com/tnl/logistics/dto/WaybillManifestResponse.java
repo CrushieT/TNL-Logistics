@@ -50,6 +50,10 @@ public class WaybillManifestResponse {
     private BigDecimal totalVolumeCbm;
     private BigDecimal billableWeight;
     private Integer appliedVolumetricDivisor;
+    private BigDecimal appliedRatePerKilo;
+    private BigDecimal shippingFee;
+    private BigDecimal otherCharges;
+    private BigDecimal totalAmount;
     private String releasedByAdminName;
     private List<ParcelUnitResponse> parcels;
 
@@ -144,6 +148,18 @@ public class WaybillManifestResponse {
 
     public Integer getAppliedVolumetricDivisor() { return appliedVolumetricDivisor; }
     public void setAppliedVolumetricDivisor(Integer appliedVolumetricDivisor) { this.appliedVolumetricDivisor = appliedVolumetricDivisor; }
+
+    public BigDecimal getAppliedRatePerKilo() { return appliedRatePerKilo; }
+    public void setAppliedRatePerKilo(BigDecimal appliedRatePerKilo) { this.appliedRatePerKilo = appliedRatePerKilo; }
+
+    public BigDecimal getShippingFee() { return shippingFee; }
+    public void setShippingFee(BigDecimal shippingFee) { this.shippingFee = shippingFee; }
+
+    public BigDecimal getOtherCharges() { return otherCharges; }
+    public void setOtherCharges(BigDecimal otherCharges) { this.otherCharges = otherCharges; }
+
+    public BigDecimal getTotalAmount() { return totalAmount; }
+    public void setTotalAmount(BigDecimal totalAmount) { this.totalAmount = totalAmount; }
 
     public List<ParcelUnitResponse> getParcels() { return parcels; }
     public void setParcels(List<ParcelUnitResponse> parcels) { this.parcels = parcels; }

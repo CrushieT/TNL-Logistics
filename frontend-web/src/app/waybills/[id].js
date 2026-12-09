@@ -14,8 +14,9 @@ import {
   buildWaybillPrintHtml,
   getRenderedWaybillLogoUri,
   WAYBILL_LOGO_BASE64,
+  WAYBILL_PRINT_COPY_COUNT,
 } from '../../features/waybills/services/waybillPrint.mjs';
-import { colors, fonts, spacing } from '../../theme';
+import { colors, fonts, spacing, radius } from '../../theme';
 import { clearSectionRoute } from '../../services/navigation/navigationState.mjs';
 
 export default function WaybillDetailScreen() {
@@ -25,6 +26,7 @@ export default function WaybillDetailScreen() {
   const [manifest, setManifest] = useState(null);
   const [reconciliationHistory, setReconciliationHistory] = useState([]);
   const [branding, setBranding] = useState(null);
+  const [showPrices, setShowPrices] = useState(true);
   const [state, setState] = useState('loading');
   const requestRef = useRef({ version: 0, waybillId });
   requestRef.current.waybillId = waybillId;
@@ -88,7 +90,7 @@ export default function WaybillDetailScreen() {
     printDocument.open();
     const renderedLogo = getRenderedWaybillLogoUri(document);
     const logoUri = (renderedLogo && renderedLogo.startsWith('data:')) ? renderedLogo : WAYBILL_LOGO_BASE64;
-    printDocument.write(buildWaybillPrintHtml(manifest, logoUri, branding));
+    printDocument.write(buildWaybillPrintHtml(manifest, logoUri, branding, WAYBILL_PRINT_COPY_COUNT, { showPrices }));
     printDocument.close();
     setTimeout(() => {
       frame.contentWindow.focus();
@@ -139,6 +141,24 @@ export default function WaybillDetailScreen() {
             </View>
             <View style={styles.headerActions}>
               <StatusBadge value={manifest.statusLabel || manifest.status} kind="waybill" />
+              <View style={styles.priceModeGroup} accessibilityRole="radiogroup" accessibilityLabel="Waybill price visibility">
+                <Pressable
+                  onPress={() => setShowPrices(true)}
+                  style={[styles.priceModeBtn, showPrices && styles.priceModeBtnActive]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: showPrices }}
+                >
+                  <Text style={[styles.priceModeText, showPrices && styles.priceModeTextActive]}>With Price</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => setShowPrices(false)}
+                  style={[styles.priceModeBtn, !showPrices && styles.priceModeBtnActive]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: !showPrices }}
+                >
+                  <Text style={[styles.priceModeText, !showPrices && styles.priceModeTextActive]}>No Price</Text>
+                </Pressable>
+              </View>
               <Button label="Print two A4 copies" onPress={printManifest} />
               <ExceptionAction label="Close as All Lost" record={manifest}
                 isAvailable={manifest.status !== 'SIGNED_COMPLETED' && manifest.lostCount > 0
@@ -165,7 +185,7 @@ export default function WaybillDetailScreen() {
               <Text style={styles.summaryValue}>{manifest.remainingCount ?? 0}</Text>
             </View>
           </View>
-          <WaybillManifestCard manifest={manifest} companyBranding={branding} />
+          <WaybillManifestCard manifest={manifest} companyBranding={branding} showPrices={showPrices} />
           {reconciliationHistory.length > 0 && <Card title="RECONCILIATION HISTORY" style={styles.historyCard}>
             {reconciliationHistory.map((event) => <View key={event.eventId}
               style={[styles.historyEvent, event.outcome !== 'ALL_DELIVERED' && styles.lossHistoryEvent]}>
@@ -245,5 +265,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: spacing.md,
+  },
+  priceModeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E8E6DC',
+    borderWidth: 1,
+    borderColor: '#C8C5B9',
+    borderRadius: radius.sm,
+    padding: 3,
+    gap: 2,
+  },
+  priceModeBtn: {
+    minWidth: 88,
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: radius.sm - 1,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+  },
+  priceModeBtnActive: {
+    backgroundColor: colors.surface,
+    borderColor: '#8A897F',
+  },
+  priceModeText: {
+    fontFamily: fonts.sans,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: colors.inkSoft,
+  },
+  priceModeTextActive: {
+    color: colors.ink,
+    fontWeight: '700',
   },
 });
