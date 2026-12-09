@@ -38,7 +38,13 @@ import {
   sendWaybill,
   completeWaybill
 } from '../../features/waybills/waybillApi';
-import { buildWaybillHtml } from '../../features/waybills/printWaybill.mjs';
+import {
+  buildWaybillHtml,
+  formatPesoAmount,
+  groupParcelsByBillableWeight,
+  WAYBILL_LOGO_BASE64,
+  WAYBILL_PRINT_COPY_COUNT
+} from '../../features/waybills/printWaybill.mjs';
 import {
   SHIPMENT_OPTION_PAGE_SIZE,
   SHIPMENT_RECOMMENDATION_SIZE,
@@ -143,11 +149,24 @@ export default function DispatchWaybillsScreen() {
   const [waybillRecommendationError, setWaybillRecommendationError] = useState('');
   const [waybillRecommendationRetryVersion, setWaybillRecommendationRetryVersion] = useState(0);
   const [manifest, setManifest] = useState(null);
+  const [showPricesOnWaybill, setShowPricesOnWaybill] = useState(true);
   const [confirmedWaybillId, setConfirmedWaybillId] = useState(null);
   const [confirmedManifestRevision, setConfirmedManifestRevision] = useState(null);
   const isCompletingWaybill = useRef(false);
   const isPrintingManifestRef = useRef(false);
   const printCooldownTimerRef = useRef(null);
+
+  const manifestPricing = useMemo(() => {
+    if (!manifest || !Array.isArray(manifest.parcels)) return null;
+    const totalQuantity = manifest.totalQuantity || manifest.parcels.length;
+    const divisor = manifest.appliedVolumetricDivisor ?? 5000;
+    return groupParcelsByBillableWeight(
+      manifest.parcels,
+      totalQuantity,
+      divisor,
+      manifest.appliedRatePerKilo
+    );
+  }, [manifest]);
 
   useEffect(() => {
     return () => {
@@ -1139,7 +1158,9 @@ export default function DispatchWaybillsScreen() {
     setError('');
     try {
       await Print.printAsync({
-        html: buildWaybillHtml(manifest),
+        html: buildWaybillHtml(manifest, WAYBILL_LOGO_BASE64, null, WAYBILL_PRINT_COPY_COUNT, {
+          showPrices: showPricesOnWaybill
+        }),
         width: 595,
         height: 842
       });
@@ -2141,6 +2162,112 @@ export default function DispatchWaybillsScreen() {
                   </View>
                 </View>
 
+                {/* Waybill Price Option (With Price / No Price) */}
+                <View style={styles.priceSelectorBox}>
+                  <Text style={styles.priceSelectorLabel}>WAYBILL PRICE</Text>
+                  <View style={styles.priceSegmentedRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.priceSegmentBtn,
+                        styles.priceSegmentLeft,
+                        showPricesOnWaybill && styles.priceSegmentBtnActive
+                      ]}
+                      onPress={() => {
+                        if (!showPricesOnWaybill) {
+                          setShowPricesOnWaybill(true);
+                          safeHaptics.selection();
+                        }
+                      }}
+                      disabled={busy}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: showPricesOnWaybill }}
+                    >
+                      <Text style={[styles.priceSegmentText, showPricesOnWaybill && styles.priceSegmentTextActive]}>
+                        With Price
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.priceSegmentBtn,
+                        !showPricesOnWaybill && styles.priceSegmentBtnActive
+                      ]}
+                      onPress={() => {
+                        if (showPricesOnWaybill) {
+                          setShowPricesOnWaybill(false);
+                          safeHaptics.selection();
+                        }
+                      }}
+                      disabled={busy}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: !showPricesOnWaybill }}
+                    >
+                      <Text style={[styles.priceSegmentText, !showPricesOnWaybill && styles.priceSegmentTextActive]}>
+                        No Price
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.priceSelectorHint}>
+                    {showPricesOnWaybill
+                      ? manifestPricing?.totalAmount != null
+                        ? `Printed paper will show item amounts and total (${formatPesoAmount(manifestPricing.totalAmount)}).`
+                        : 'Printed paper will show item amounts and total.'
+                      : 'Printed paper will hide all prices (weights and box count only).'}
+                  </Text>
+                </View>
+
+                {/* Waybill Pricing Breakdown (visible when With Price is active) */}
+                {showPricesOnWaybill && manifestPricing && (
+                  <View style={styles.pricingBreakdownBox}>
+                    <View style={styles.manifestCounts}>
+                      <View style={styles.manifestCountItem}>
+                        <Text style={styles.manifestCountLabel}>BILLABLE WT.</Text>
+                        <Text style={styles.pricingMetricValue}>
+                          {manifestPricing.totalBillable.toFixed(1)} kg
+                        </Text>
+                        <Text style={styles.pricingMetricSub}>
+                          Rate: {manifestPricing.appliedRatePerKilo != null
+                            ? `${formatPesoAmount(manifestPricing.appliedRatePerKilo)}/kg`
+                            : '—'}
+                        </Text>
+                      </View>
+                      <View style={styles.manifestCountItem}>
+                        <Text style={styles.manifestCountLabel}>WAYBILL TOTAL</Text>
+                        <Text style={styles.pricingMetricValue}>
+                          {formatPesoAmount(manifestPricing.totalAmount)}
+                        </Text>
+                        <Text style={styles.pricingMetricSub}>
+                          {manifestPricing.totalBoxes} {manifestPricing.totalBoxes === 1 ? 'box' : 'boxes'} billed
+                        </Text>
+                      </View>
+                    </View>
+
+                    {manifestPricing.rows.length > 0 && (
+                      <View style={styles.pricingTable}>
+                        <View style={styles.pricingTableHeader}>
+                          <Text style={[styles.pricingTh, styles.pricingColPkg]}>PACKAGES</Text>
+                          <Text style={[styles.pricingTh, styles.pricingColQty]}>QTY</Text>
+                          <Text style={[styles.pricingTh, styles.pricingColWt]}>WT.</Text>
+                          <Text style={[styles.pricingTh, styles.pricingColAmt]}>AMOUNT</Text>
+                        </View>
+                        {manifestPricing.rows.map((row, idx) => (
+                          <View key={`${row.rangeLabel}-${idx}`} style={styles.pricingTableRow}>
+                            <Text style={[styles.pricingTdMono, styles.pricingColPkg]} numberOfLines={1}>
+                              {row.rangeLabel}
+                            </Text>
+                            <Text style={[styles.pricingTd, styles.pricingColQty]}>{row.boxes}</Text>
+                            <Text style={[styles.pricingTdMono, styles.pricingColWt]}>
+                              {row.billableWeight.toFixed(1)} kg
+                            </Text>
+                            <Text style={[styles.pricingTdMono, styles.pricingColAmt]}>
+                              {formatPesoAmount(row.amount)}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
+                  </View>
+                )}
+
                 {/* Print Action */}
                 <TouchableOpacity
                   style={styles.secondaryButton}
@@ -2148,7 +2275,11 @@ export default function DispatchWaybillsScreen() {
                   disabled={busy}
                 >
                   <Icon source="printer" size={18} color={colors.ink} />
-                  <Text style={styles.secondaryButtonText}>PRINT TWO A4 COPIES</Text>
+                  <Text style={styles.secondaryButtonText}>
+                    {showPricesOnWaybill
+                      ? 'PRINT TWO A4 COPIES (WITH PRICE)'
+                      : 'PRINT TWO A4 COPIES (NO PRICE)'}
+                  </Text>
                 </TouchableOpacity>
 
                 {/* Mark Sent Action */}
@@ -2844,6 +2975,123 @@ const styles = StyleSheet.create({
   manifestUnitSeq: {
     fontSize: 11,
     color: colors.inkFaint
+  },
+  priceSelectorBox: {
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    padding: spacing.sm,
+    gap: spacing.xs
+  },
+  priceSelectorLabel: {
+    ...typography.eyebrow,
+    fontSize: 9.5,
+    color: colors.inkFaint
+  },
+  priceSegmentedRow: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    overflow: 'hidden',
+    backgroundColor: colors.surface
+  },
+  priceSegmentBtn: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 10,
+    paddingHorizontal: spacing.sm,
+    backgroundColor: colors.surface
+  },
+  priceSegmentLeft: {
+    borderRightWidth: 1,
+    borderRightColor: colors.border
+  },
+  priceSegmentBtnActive: {
+    backgroundColor: colors.ink
+  },
+  priceSegmentText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.inkSoft
+  },
+  priceSegmentTextActive: {
+    color: '#FFFFFF'
+  },
+  priceSelectorHint: {
+    fontSize: 12,
+    color: colors.inkSoft,
+    lineHeight: 16
+  },
+  pricingBreakdownBox: {
+    gap: spacing.xs
+  },
+  pricingMetricValue: {
+    fontFamily: 'monospace',
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.ink
+  },
+  pricingMetricSub: {
+    fontSize: 11,
+    color: colors.inkFaint
+  },
+  pricingTable: {
+    backgroundColor: colors.canvas,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6
+  },
+  pricingTableHeader: {
+    flexDirection: 'row',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.borderStrong,
+    paddingBottom: 4,
+    marginBottom: 4
+  },
+  pricingTh: {
+    fontFamily: 'monospace',
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: colors.inkFaint
+  },
+  pricingTableRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border
+  },
+  pricingTd: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: colors.ink
+  },
+  pricingTdMono: {
+    fontFamily: 'monospace',
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.ink
+  },
+  pricingColPkg: {
+    flex: 2.1
+  },
+  pricingColQty: {
+    flex: 0.65,
+    textAlign: 'center'
+  },
+  pricingColWt: {
+    flex: 1.15,
+    textAlign: 'right'
+  },
+  pricingColAmt: {
+    flex: 1.5,
+    textAlign: 'right'
   },
   actionBlock: {
     gap: spacing.xs,

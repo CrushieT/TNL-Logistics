@@ -4,6 +4,7 @@ import jsQR from 'jsqr';
 import { generateQRMatrix } from '../../../utils/qr.js';
 import {
   computeParcelBillableWeight,
+  formatPesoAmount,
   groupParcelsByBillableWeight,
   paginateGroups,
   buildWaybillPrintHtml,
@@ -199,4 +200,59 @@ test('inlines the canonical base64 waybill logo by default when logoUri is omitt
   assert.match(html, /<img src="data:image\/png;base64,[^"]+"/);
   assert.match(html, /class="logo-wrap"/);
   assert.doesNotMatch(html, /class="logo-fallback"/);
+});
+
+test('groupParcelsByBillableWeight computes exact per-row and manifest total amounts excluding lost parcels', () => {
+  const parcels = [
+    { trackingId: 'TRK-1', seq: 1, weightKg: 5.0, lost: false },
+    { trackingId: 'TRK-2', seq: 2, weightKg: 5.0, lost: false },
+    { trackingId: 'TRK-3', seq: 3, weightKg: 2.3, lost: false },
+    { trackingId: 'TRK-4', seq: 4, weightKg: 8.0, lost: true },
+  ];
+  const result = groupParcelsByBillableWeight(parcels, 5, 5000, 34.25);
+
+  assert.equal(result.appliedRatePerKilo, 34.25);
+  assert.equal(result.rows.length, 2);
+  // Row 0: 2 boxes * 5.0 kg * 34.25 = 342.50
+  assert.equal(result.rows[0].amount, 342.5);
+  // Row 1: 1 box * 2.3 kg * 34.25 = 78.775 -> half-up = 78.78
+  assert.equal(result.rows[1].amount, 78.78);
+  // Total = 342.50 + 78.78 = 421.28 (TRK-4 lost parcel excluded)
+  assert.equal(result.totalAmount, 421.28);
+  assert.equal(formatPesoAmount(result.totalAmount), '₱421.28');
+  assert.equal(formatPesoAmount(null), '—');
+});
+
+test('groupParcelsByBillableWeight returns null amounts when ratePerKilo is unconfigured', () => {
+  const result = groupParcelsByBillableWeight([{ trackingId: 'TRK-1', seq: 1, weightKg: 5.0 }], 1, 5000, null);
+  assert.equal(result.appliedRatePerKilo, null);
+  assert.equal(result.rows[0].amount, null);
+  assert.equal(result.totalAmount, null);
+});
+
+test('buildWaybillPrintHtml toggles priced 4-column mode and unpriced 3-column mode', () => {
+  const manifest = {
+    waybillId: 'WYB-2026-0099',
+    shipmentId: 'SHP-2026-0099',
+    totalQuantity: 3,
+    appliedRatePerKilo: 120.5,
+    recipientName: 'Northbridge Trading',
+    parcels: [
+      { trackingId: 'TRK-1', seq: 1, weightKg: 5.0 },
+      { trackingId: 'TRK-2', seq: 2, weightKg: 5.0 },
+      { trackingId: 'TRK-3', seq: 3, weightKg: 10.0 },
+    ],
+  };
+
+  const pricedHtml = buildWaybillPrintHtml(manifest, null, null, 2, { showPrices: true });
+  assert.match(pricedHtml, /<th class="th-amount">Amount<\/th>/);
+  assert.match(pricedHtml, /₱1,205\.00/);
+  assert.match(pricedHtml, /Rate: <\/span><b class="summary-val">₱120\.50\/kg<\/b>/);
+  assert.match(pricedHtml, /Total Amount: <\/span><b class="summary-val summary-amount">₱2,410\.00<\/b>/);
+
+  const unpricedHtml = buildWaybillPrintHtml(manifest, null, null, 2, { showPrices: false });
+  assert.doesNotMatch(unpricedHtml, /<th class="th-amount">Amount<\/th>/);
+  assert.doesNotMatch(unpricedHtml, /Total Amount:/);
+  assert.doesNotMatch(unpricedHtml, /Rate:/);
+  assert.doesNotMatch(unpricedHtml, /₱/);
 });

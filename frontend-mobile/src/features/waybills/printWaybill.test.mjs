@@ -4,6 +4,7 @@ import jsQR from 'jsqr';
 import { generateQRMatrix } from '../../utils/qr.js';
 import {
   computeParcelBillableWeight,
+  formatPesoAmount,
   groupParcelsByBillableWeight,
   paginateGroups,
   buildWaybillHtml,
@@ -175,4 +176,50 @@ test('waybills.js protects print preview with synchronous ref lock and non-jargo
   assert.match(source, /isPrintingManifestRef\.current = true/);
   assert.match(source, /Print preview opened\. Hand paper copies and units to the driver\./);
   assert.match(source, /Unable to open print preview\. Please wait a moment and try again\./);
+  assert.match(source, /With Price/);
+  assert.match(source, /No Price/);
+  assert.match(source, /showPrices: showPricesOnWaybill/);
+});
+
+test('groupParcelsByBillableWeight computes exact per-row and manifest total amounts excluding lost parcels', () => {
+  const parcels = [
+    { trackingId: 'TRK-1', seq: 1, weightKg: 5.0, lost: false },
+    { trackingId: 'TRK-2', seq: 2, weightKg: 5.0, lost: false },
+    { trackingId: 'TRK-3', seq: 3, weightKg: 2.3, lost: false },
+    { trackingId: 'TRK-4', seq: 4, weightKg: 8.0, lost: true },
+  ];
+  const result = groupParcelsByBillableWeight(parcels, 5, 5000, 34.25);
+  assert.equal(result.appliedRatePerKilo, 34.25);
+  assert.equal(result.rows[0].amount, 342.5);
+  assert.equal(result.rows[1].amount, 78.78);
+  assert.equal(result.totalAmount, 421.28);
+  assert.equal(formatPesoAmount(result.totalAmount), '₱421.28');
+  assert.equal(formatPesoAmount(null), '—');
+});
+
+test('buildWaybillHtml toggles priced 4-column mode and unpriced 3-column mode', () => {
+  const manifest = {
+    waybillId: 'WYB-2026-0099',
+    shipmentId: 'SHP-2026-0099',
+    totalQuantity: 3,
+    appliedRatePerKilo: 120.5,
+    recipientName: 'Northbridge Trading',
+    parcels: [
+      { trackingId: 'TRK-1', seq: 1, weightKg: 5.0 },
+      { trackingId: 'TRK-2', seq: 2, weightKg: 5.0 },
+      { trackingId: 'TRK-3', seq: 3, weightKg: 10.0 },
+    ],
+  };
+
+  const pricedHtml = buildWaybillHtml(manifest, null, null, 2, { showPrices: true });
+  assert.match(pricedHtml, /<th class="th-amount">Amount<\/th>/);
+  assert.match(pricedHtml, /₱1,205\.00/);
+  assert.match(pricedHtml, /Rate: <\/span><b class="summary-val">₱120\.50\/kg<\/b>/);
+  assert.match(pricedHtml, /Total Amount: <\/span><b class="summary-val summary-amount">₱2,410\.00<\/b>/);
+
+  const unpricedHtml = buildWaybillHtml(manifest, null, null, 2, { showPrices: false });
+  assert.doesNotMatch(unpricedHtml, /<th class="th-amount">Amount<\/th>/);
+  assert.doesNotMatch(unpricedHtml, /Total Amount:/);
+  assert.doesNotMatch(unpricedHtml, /Rate:/);
+  assert.doesNotMatch(unpricedHtml, /₱/);
 });

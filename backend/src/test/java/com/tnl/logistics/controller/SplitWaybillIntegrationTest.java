@@ -370,6 +370,34 @@ class SplitWaybillIntegrationTest {
         }
     }
 
+    @Test
+    void waybillManifestIncludesAppliedRateAndShipmentPricing() throws Exception {
+        String shipmentId = register(2);
+        List<ParcelUnit> units = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+        arrive(units);
+        load(units.get(0).getTrackingId());
+
+        MvcResult generated = mockMvc.perform(post("/api/v1/waybills/generate")
+                        .with(user("USR-HAULER").roles("DISPATCH_STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(generation(shipmentId, List.of(units.get(0).getTrackingId()), UUID.randomUUID().toString())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(100.00))
+                .andExpect(jsonPath("$.shippingFee").value(500.00))
+                .andExpect(jsonPath("$.otherCharges").value(0.00))
+                .andExpect(jsonPath("$.totalAmount").value(500.00))
+                .andReturn();
+
+        String waybillId = objectMapper.readTree(generated.getResponse().getContentAsString()).get("waybillId").asText();
+        mockMvc.perform(get("/api/v1/waybills/" + waybillId)
+                        .with(user("USR-ADMIN").roles("ADMIN")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.appliedRatePerKilo").value(100.00))
+                .andExpect(jsonPath("$.shippingFee").value(500.00))
+                .andExpect(jsonPath("$.otherCharges").value(0.00))
+                .andExpect(jsonPath("$.totalAmount").value(500.00));
+    }
+
     private String register(int count) throws Exception {
         ShipmentRegistrationRequest request = new ShipmentRegistrationRequest();
         request.setClientId("CL-001");

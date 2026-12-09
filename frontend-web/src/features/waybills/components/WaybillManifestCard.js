@@ -3,12 +3,19 @@ import { View, Text, Image, StyleSheet } from 'react-native';
 import QRCodeGenerator from '../../../components/common/QRCodeGenerator';
 import { colors, fonts, spacing, radius } from '../../../theme';
 import { getCompanyBranding } from '../../settings/services/settingsApi';
-import { formatVolumeCm3, getWaybillQrPayload, groupParcelsByBillableWeight, paginateGroups, WAYBILL_ITEMS_PER_PAGE } from '../services/waybillPrint.mjs';
+import {
+  formatPesoAmount,
+  formatVolumeCm3,
+  getWaybillQrPayload,
+  groupParcelsByBillableWeight,
+  paginateGroups,
+  WAYBILL_ITEMS_PER_PAGE,
+} from '../services/waybillPrint.mjs';
 
 /**
  * Waybill Manifest Card component strictly matching prototype waybills page.png
  */
-export default function WaybillManifestCard({ manifest, selectedHauler, companyBranding = null }) {
+export default function WaybillManifestCard({ manifest, selectedHauler, companyBranding = null, showPrices = true }) {
   const [branding, setBranding] = useState(companyBranding || null);
   const [logoFailed, setLogoFailed] = useState(false);
 
@@ -75,8 +82,8 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
 
   const divisor = manifest.appliedVolumetricDivisor ?? 5000;
   const grouped = useMemo(
-    () => groupParcelsByBillableWeight(parcels, totalQuantity, divisor),
-    [parcels, totalQuantity, divisor]
+    () => groupParcelsByBillableWeight(parcels, totalQuantity, divisor, manifest.appliedRatePerKilo),
+    [parcels, totalQuantity, divisor, manifest.appliedRatePerKilo]
   );
   const displayTotalVolumeCm3 = grouped.totalVolumeCm3 > 0
     ? grouped.totalVolumeCm3
@@ -192,6 +199,11 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                     <Text style={[styles.tdCell, styles.monoText, styles.colBw]}>
                       {group.billableWeight.toFixed(1)} kg
                     </Text>
+                    {showPrices ? (
+                      <Text style={[styles.tdCell, styles.monoText, styles.colAmount]}>
+                        {formatPesoAmount(group.amount)}
+                      </Text>
+                    ) : null}
                   </View>
                 );
 
@@ -203,6 +215,7 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                         <Text style={[styles.thCell, styles.colPkgRange]}>PACKAGES</Text>
                         <Text style={[styles.thCell, styles.colBoxes]}>BOXES</Text>
                         <Text style={[styles.thCell, styles.colBw]}>BILLABLE WT.</Text>
+                        {showPrices ? <Text style={[styles.thCell, styles.colAmount]}>AMOUNT</Text> : null}
                       </View>
                       {leftColumnItems.length > 0 ? (
                         leftColumnItems.map((group, idx) => renderGroupRow(group, idx))
@@ -211,6 +224,7 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                           <Text style={[styles.tdCell, styles.monoText, styles.colPkgRange]}>Package 1 of {totalQuantity}</Text>
                           <Text style={[styles.tdCell, styles.colBoxes]}>{totalQuantity}</Text>
                           <Text style={[styles.tdCell, styles.monoText, styles.colBw]}>2.5 kg</Text>
+                          {showPrices ? <Text style={[styles.tdCell, styles.monoText, styles.colAmount]}>—</Text> : null}
                         </View>
                       )}
                     </View>
@@ -221,6 +235,7 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                         <Text style={[styles.thCell, styles.colPkgRange]}>PACKAGES</Text>
                         <Text style={[styles.thCell, styles.colBoxes]}>BOXES</Text>
                         <Text style={[styles.thCell, styles.colBw]}>BILLABLE WT.</Text>
+                        {showPrices ? <Text style={[styles.thCell, styles.colAmount]}>AMOUNT</Text> : null}
                       </View>
                       {rightColumnItems.map((group, idx) => renderGroupRow(group, idx))}
                     </View>
@@ -248,6 +263,18 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                     <Text style={styles.summaryLabel}>Total Billable: </Text>
                     <Text style={styles.summaryValue}>{grouped.totalBillable.toFixed(1)} kg</Text>
                   </Text>
+                  {showPrices && grouped.appliedRatePerKilo != null ? (
+                    <Text style={styles.summaryItem}>
+                      <Text style={styles.summaryLabel}>Rate: </Text>
+                      <Text style={styles.summaryValue}>{formatPesoAmount(grouped.appliedRatePerKilo)}/kg</Text>
+                    </Text>
+                  ) : null}
+                  {showPrices ? (
+                    <Text style={styles.summaryItem}>
+                      <Text style={styles.summaryLabel}>Total Amount: </Text>
+                      <Text style={[styles.summaryValue, styles.monoText]}>{formatPesoAmount(grouped.totalAmount)}</Text>
+                    </Text>
+                  ) : null}
                   {grouped.lostCount > 0 ? (
                     <Text style={styles.summaryItem}>
                       <Text style={styles.lostText}>Lost Parcels: </Text>
@@ -525,15 +552,19 @@ const styles = StyleSheet.create({
     opacity: 0,
   },
   colPkgRange: {
-    flex: 2.2,
+    flex: 2.0,
   },
   colBoxes: {
-    flex: 1,
+    flex: 0.75,
     textAlign: 'center',
     fontWeight: '700',
   },
   colBw: {
-    flex: 1.2,
+    flex: 1.15,
+    textAlign: 'right',
+  },
+  colAmount: {
+    flex: 1.35,
     textAlign: 'right',
   },
   tableHeader: {
@@ -585,7 +616,9 @@ const styles = StyleSheet.create({
   },
   summaryRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
+    gap: spacing.md,
     paddingVertical: spacing.md,
     borderTopWidth: 1,
     borderTopColor: '#E1DFD5',
