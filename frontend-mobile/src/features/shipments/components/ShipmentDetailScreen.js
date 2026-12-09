@@ -30,12 +30,11 @@ export function ShipmentDetailScreen({ shipmentId }) {
   const [isPrinting, setIsPrinting] = useState(false);
   const [isCoolingDown, setIsCoolingDown] = useState(false);
   const [statusDialog, setStatusDialog] = useState(null);
-  const [confirmReprintVisible, setConfirmReprintVisible] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
   const isPrintingRef = useRef(false);
   const cooldownTimerRef = useRef(null);
 
-  const { isConnected, connectedDevice, printParcelLabels } = usePrinter();
+  const { isConnected, connectedDevice, printParcelLabels, isPrinting: isPrinterContextPrinting } = usePrinter();
 
   useEffect(() => {
     return () => {
@@ -75,10 +74,10 @@ export function ShipmentDetailScreen({ shipmentId }) {
       try {
         const result = await printParcelLabels(shipment);
         setStatusDialog({
-          title: result.isVirtual ? 'Simulation Complete' : 'Labels Printed',
-          message: result.isVirtual
-            ? `Simulated ${result.count} labels. No parcel audit records were changed.`
-            : `Printed ${result.count} labels. Audit status: ${result.auditSyncStatus}.`,
+          title: result.count === 1 ? 'Label Printed' : 'Labels Printed',
+          message: result.auditSyncStatus === 'SYNCED' || result.isVirtual
+            ? `${result.count} ${result.count === 1 ? 'label' : 'labels'} printed successfully.`
+            : `${result.count} ${result.count === 1 ? 'label' : 'labels'} printed. Print record will sync automatically.`,
         });
         // Refresh details to update label badges
         fetchDetail();
@@ -147,12 +146,8 @@ export function ShipmentDetailScreen({ shipmentId }) {
   );
 
   const handlePrintAllPress = () => {
-    if (isPrintingRef.current || isPrinting || isCoolingDown || Boolean(labelDataError) || units.length === 0) return;
-    if (hasPrintedLabels) {
-      setConfirmReprintVisible(true);
-      return;
-    }
-    handlePrintAll();
+    if (isPrintingRef.current || isPrinting || isPrinterContextPrinting || isCoolingDown || Boolean(labelDataError) || units.length === 0) return;
+    setPreviewVisible(true);
   };
   const registeredPlatform = shipment.registeredVia === 'MOBILE_FIELD' ? 'REGISTERED ON MOBILE' : 'REGISTERED ON PC';
   const contentsDesc = `${shipment.description || 'General Goods'}, ${shipment.quantity || units.length || 1} pcs, ${shipment.chargeModel === 'PER_PARCEL' ? 'per unit' : 'flat'}`;
@@ -354,41 +349,23 @@ export function ShipmentDetailScreen({ shipmentId }) {
 
       <StatusModal
         visible={statusDialog !== null}
-        eyebrow="LABEL AUDIT"
+        eyebrow="PRINT STATUS"
         title={statusDialog?.title || ''}
         message={statusDialog?.message || ''}
         confirmText="OK"
         onConfirm={() => setStatusDialog(null)}
       />
 
-      <StatusModal
-        visible={confirmReprintVisible}
-        eyebrow="REPRINT CONFIRMATION"
-        title={units.length > 1 ? 'Reprint All Labels?' : 'Reprint Parcel Label?'}
-        message={
-          units.length > 1
-            ? 'These labels were already printed. A reprint audit event will be logged.'
-            : 'This label was already printed. A reprint audit event will be logged.'
-        }
-        confirmText="REPRINT ALL"
-        cancelText="CANCEL"
-        confirmVariant="primary"
-        onConfirm={() => {
-          if (isPrintingRef.current || isPrinting || isCoolingDown) return;
-          setConfirmReprintVisible(false);
-          handlePrintAll();
-        }}
-        onCancel={() => {
-          setConfirmReprintVisible(false);
-        }}
-      />
-
       <ThermalLabelPreviewModal
         visible={previewVisible}
         labels={previewLabels}
+        isReprint={hasPrintedLabels}
         onClose={() => setPreviewVisible(false)}
         onAuditComplete={() => fetchDetail()}
         onPrintDirect={async () => {
+          if (isPrintingRef.current || isPrinting || isPrinterContextPrinting || isCoolingDown || Boolean(labelDataError) || units.length === 0) {
+            return;
+          }
           setPreviewVisible(false);
           await handlePrintAll();
         }}

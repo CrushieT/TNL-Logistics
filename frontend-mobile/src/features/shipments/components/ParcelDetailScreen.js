@@ -32,12 +32,11 @@ export function ParcelDetailScreen({ trackingId }) {
   const [isReprinting, setIsReprinting] = useState(false);
   const [isCoolingDown, setIsCoolingDown] = useState(false);
   const [statusDialog, setStatusDialog] = useState(null);
-  const [confirmReprintVisible, setConfirmReprintVisible] = useState(false);
   const [previewVisible, setPreviewVisible] = useState(false);
   const isReprintingRef = useRef(false);
   const cooldownTimerRef = useRef(null);
 
-  const { isConnected, connectedDevice, printParcelLabels } = usePrinter();
+  const { isConnected, connectedDevice, printParcelLabels, isPrinting: isPrinterContextPrinting } = usePrinter();
 
   useEffect(() => {
     return () => {
@@ -79,10 +78,10 @@ export function ParcelDetailScreen({ trackingId }) {
         if (!canonicalUnit) throw new Error('Parcel is missing from the canonical shipment details.');
         const result = await printParcelLabels(shipment, [canonicalUnit]);
         setStatusDialog({
-          title: result.isVirtual ? 'Simulation Complete' : 'Label Reprint Sent',
-          message: result.isVirtual
-            ? `Simulated ${parcel.trackingId}. No parcel audit records were changed.`
-            : `Reprint sent for ${parcel.trackingId}. Audit status: ${result.auditSyncStatus}.`,
+          title: 'Label Printed',
+          message: result.auditSyncStatus === 'SYNCED' || result.isVirtual
+            ? `Label printed for ${parcel.trackingId}.`
+            : `Label printed for ${parcel.trackingId}. Print record will sync automatically.`,
         });
         fetchParcel();
       } catch (err) {
@@ -159,12 +158,8 @@ export function ParcelDetailScreen({ trackingId }) {
   }
 
   const handleReprintPress = () => {
-    if (isReprintingRef.current || isReprinting || isCoolingDown || !previewLabel) return;
-    if (isPrinted) {
-      setConfirmReprintVisible(true);
-      return;
-    }
-    handleReprint();
+    if (isReprintingRef.current || isReprinting || isPrinterContextPrinting || isCoolingDown || !previewLabel) return;
+    setPreviewVisible(true);
   };
 
   return (
@@ -347,37 +342,23 @@ export function ParcelDetailScreen({ trackingId }) {
 
       <StatusModal
         visible={statusDialog !== null}
-        eyebrow="LABEL AUDIT"
+        eyebrow="PRINT STATUS"
         title={statusDialog?.title || ''}
         message={statusDialog?.message || ''}
         confirmText="OK"
         onConfirm={() => setStatusDialog(null)}
       />
 
-      <StatusModal
-        visible={confirmReprintVisible}
-        eyebrow="REPRINT CONFIRMATION"
-        title="Reprint Parcel Label?"
-        message={`This label was already printed for ${parcel?.trackingId || 'this parcel'}. A reprint audit event will be logged.`}
-        confirmText="REPRINT"
-        cancelText="CANCEL"
-        confirmVariant="primary"
-        onConfirm={() => {
-          if (isReprintingRef.current || isReprinting || isCoolingDown) return;
-          setConfirmReprintVisible(false);
-          handleReprint();
-        }}
-        onCancel={() => {
-          setConfirmReprintVisible(false);
-        }}
-      />
-
       <ThermalLabelPreviewModal
         visible={previewVisible}
         labelData={previewLabel}
+        isReprint={isPrinted}
         onClose={() => setPreviewVisible(false)}
         onAuditComplete={() => fetchParcel()}
         onPrintDirect={async () => {
+          if (isReprintingRef.current || isReprinting || isPrinterContextPrinting || isCoolingDown || !previewLabel) {
+            return;
+          }
           setPreviewVisible(false);
           await handleReprint();
         }}

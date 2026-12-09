@@ -648,10 +648,10 @@ test('mobile manual shipping fee validation rejects negative, excessive decimals
   }
 });
 
-test('RegistrationResult prompts for confirmation before reprinting already printed shipment labels', () => {
+test('RegistrationResult opens label preview with reprint flag before reprinting already printed shipment labels', () => {
   const source = readFileSync(new URL('../src/features/shipments/components/RegistrationResult.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('confirmReprintVisible'));
-  assert.ok(source.includes('REPRINT CONFIRMATION'));
+  assert.ok(!source.includes('confirmReprintVisible'));
+  assert.ok(source.includes('isReprint={hasPrinted}'));
   assert.ok(source.includes('REPRINT LABELS'));
   assert.ok(source.includes('startCooldownCountdown'));
   assert.ok(source.includes('executeActualPrint'));
@@ -695,10 +695,10 @@ test('RegistrationResult prompts for confirmation before reprinting already prin
   }), false);
 });
 
-test('ShipmentDetailScreen prompts for confirmation before reprinting already printed shipment labels', () => {
+test('ShipmentDetailScreen opens label preview with reprint flag before reprinting already printed shipment labels', () => {
   const source = readFileSync(new URL('../src/features/shipments/components/ShipmentDetailScreen.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('confirmReprintVisible'));
-  assert.ok(source.includes('REPRINT CONFIRMATION'));
+  assert.ok(!source.includes('confirmReprintVisible'));
+  assert.ok(source.includes('isReprint={hasPrintedLabels}'));
   assert.ok(source.includes('REPRINT ALL LABELS'));
   assert.ok(source.includes('handlePrintAllPress'));
 
