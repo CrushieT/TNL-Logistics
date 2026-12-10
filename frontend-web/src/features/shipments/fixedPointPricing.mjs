@@ -1,5 +1,6 @@
 const DECIMAL_SCALE = 10000n;
 const VOLUME_SCALE = DECIMAL_SCALE ** 3n;
+export const MINIMUM_SHIPPING_FEE_CENTS = 4000n;
 
 export function parseDecimal(value) {
   const text = String(value ?? '').trim();
@@ -40,8 +41,10 @@ export function calculateFixedMetrics(actualUnits, volumeUnits, divisor, rate, q
     ? null : roundHalfUp(volumeUnits * 100n * DECIMAL_SCALE, VOLUME_SCALE * divisorUnits);
   const billableCents = actualCents === null || volumetricCents === null
     ? null : (actualCents > volumetricCents ? actualCents : volumetricCents);
-  const feeCents = billableCents === null || rateUnits === null
+  const rawFeeCents = billableCents === null || rateUnits === null
     ? null : roundHalfUp(billableCents * rateUnits, DECIMAL_SCALE);
+  const feeCents = rawFeeCents === null
+    ? null : (rawFeeCents < MINIMUM_SHIPPING_FEE_CENTS ? MINIMUM_SHIPPING_FEE_CENTS : rawFeeCents);
   const totalVolume = volumeUnits === null ? null : (shouldRoundVolume
     ? Number(roundHalfUp(volumeUnits, VOLUME_SCALE * 100n)) / 10000
     : Number(volumeUnits) / Number(VOLUME_SCALE * 1000000n));

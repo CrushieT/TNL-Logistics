@@ -618,6 +618,29 @@ test('mobile manual shipping fee override supports zero-fee and free shipment', 
   assert.equal(request.paidAtRegistration, false);
 });
 
+test('mobile auto-calculated shipping fee floors at 40 while manual overrides below 40 remain allowed', () => {
+  const autoForm = validForm({
+    parcels: [{ id: 'u1', seq: 1, weightKg: '0.5', lengthCm: '10', widthCm: '10', heightCm: '10' }],
+    otherCharges: '10.00',
+    isShippingFeeOverridden: false,
+  });
+  const autoTotals = calculateRegistration(autoForm, 5000, 40.0);
+  assert.equal(autoTotals.calculatedShippingFee, 40);
+  assert.equal(autoTotals.shippingFee, 40);
+  assert.equal(autoTotals.totalAmount, 50);
+
+  const manualLowForm = validForm({
+    parcels: [{ id: 'u1', seq: 1, weightKg: '0.5', lengthCm: '10', widthCm: '10', heightCm: '10' }],
+    otherCharges: '5.00',
+    isShippingFeeOverridden: true,
+    shippingFee: '25.00',
+  });
+  const manualTotals = calculateRegistration(manualLowForm, 5000, 40.0);
+  assert.equal(manualTotals.calculatedShippingFee, 40);
+  assert.equal(manualTotals.shippingFee, 25);
+  assert.equal(manualTotals.totalAmount, 30);
+});
+
 test('mobile buildShipmentRequest omits shippingFee when not overridden', () => {
   const form = validForm({
     isShippingFeeOverridden: false,

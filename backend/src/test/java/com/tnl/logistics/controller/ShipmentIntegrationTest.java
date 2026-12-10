@@ -419,7 +419,7 @@ public class ShipmentIntegrationTest {
         request.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
         request.setExpectedRatePerKilo(new BigDecimal("34.25"));
         request.setExpectedVolumetricDivisor(5000);
-        request.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("0.06"),
+        request.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("2.06"),
                 new BigDecimal("0.1"), new BigDecimal("0.1"), new BigDecimal("0.1"))));
 
         MvcResult result = mockMvc.perform(post("/api/v1/shipments")
@@ -427,8 +427,8 @@ public class ShipmentIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.shippingFee").value(2.06))
-                .andExpect(jsonPath("$.totalAmount").value(2.35))
+                .andExpect(jsonPath("$.shippingFee").value(70.56))
+                .andExpect(jsonPath("$.totalAmount").value(70.85))
                 .andReturn();
         ShipmentResponse response = objectMapper.readValue(result.getResponse().getContentAsString(), ShipmentResponse.class);
         JsonNode responseJson = objectMapper.readTree(result.getResponse().getContentAsString());
@@ -438,8 +438,8 @@ public class ShipmentIntegrationTest {
                 "paidAtRegistration", "trackingIds", "appliedRatePerKilo", "appliedVolumetricDivisor",
                 "totalActualWeight", "totalVolumetricWeight", "billableWeight", "shippingFee", "otherCharges"), responseFields);
         Shipment persisted = shipmentRepository.findById(response.getShipmentId()).orElseThrow();
-        assertEquals(0, new BigDecimal("2.06").compareTo(persisted.getShippingFee()));
-        assertEquals(0, new BigDecimal("2.35").compareTo(persisted.getTotalAmount()));
+        assertEquals(0, new BigDecimal("70.56").compareTo(persisted.getShippingFee()));
+        assertEquals(0, new BigDecimal("70.85").compareTo(persisted.getTotalAmount()));
     }
 
     @Test
@@ -2972,6 +2972,168 @@ public class ShipmentIntegrationTest {
                         .param("search", shipmentId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].description").doesNotExist());
+    }
+
+    @Test
+    public void testMinimumShippingFeeAppliedToAutoCalculatedRegistrationAndRecalculationWhilePreservingManualOverrides() throws Exception {
+        Client client = clientRepository.findById("CL-001").orElseThrow();
+        client.setRatePerKilo(new BigDecimal("40.00"));
+        clientRepository.saveAndFlush(client);
+
+        // 1. Auto-calculated below PHP 40.00 (0.50 kg * 40.00 = 20.00 -> floored to 40.00)
+        ShipmentRegistrationRequest belowMinReq = new ShipmentRegistrationRequest();
+        belowMinReq.setClientId("CL-001");
+        belowMinReq.setRecipientAddress("Delivery street");
+        belowMinReq.setRecipientContact("09170000000");
+        belowMinReq.setQuantity(1);
+        belowMinReq.setChargeModel(ChargeModel.PER_KILO);
+        belowMinReq.setOtherCharges(new BigDecimal("5.50"));
+        belowMinReq.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+        belowMinReq.setExpectedRatePerKilo(new BigDecimal("40.00"));
+        belowMinReq.setExpectedVolumetricDivisor(5000);
+        belowMinReq.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("0.50"),
+                new BigDecimal("10"), new BigDecimal("10"), new BigDecimal("10"))));
+
+        MvcResult belowRes = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(belowMinReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shippingFee").value(40.00))
+                .andExpect(jsonPath("$.totalAmount").value(45.50))
+                .andReturn();
+        String belowId = objectMapper.readTree(belowRes.getResponse().getContentAsString()).get("shipmentId").asText();
+        Shipment belowPersisted = shipmentRepository.findById(belowId).orElseThrow();
+        assertEquals(0, new BigDecimal("40.00").compareTo(belowPersisted.getShippingFee()));
+        assertEquals(0, new BigDecimal("45.50").compareTo(belowPersisted.getTotalAmount()));
+
+        // 2. Auto-calculated above PHP 40.00 (1.50 kg * 40.00 = 60.00 -> uses computed 60.00)
+        ShipmentRegistrationRequest aboveMinReq = new ShipmentRegistrationRequest();
+        aboveMinReq.setClientId("CL-001");
+        aboveMinReq.setRecipientAddress("Delivery street");
+        aboveMinReq.setRecipientContact("09170000000");
+        aboveMinReq.setQuantity(1);
+        aboveMinReq.setChargeModel(ChargeModel.PER_KILO);
+        aboveMinReq.setOtherCharges(new BigDecimal("10.00"));
+        aboveMinReq.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+        aboveMinReq.setExpectedRatePerKilo(new BigDecimal("40.00"));
+        aboveMinReq.setExpectedVolumetricDivisor(5000);
+        aboveMinReq.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("1.50"),
+                new BigDecimal("10"), new BigDecimal("10"), new BigDecimal("10"))));
+
+        MvcResult aboveRes = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(aboveMinReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shippingFee").value(60.00))
+                .andExpect(jsonPath("$.totalAmount").value(70.00))
+                .andReturn();
+        JsonNode aboveJson = objectMapper.readTree(aboveRes.getResponse().getContentAsString());
+        String aboveTrackingId = aboveJson.get("trackingIds").get(0).asText();
+
+        // 3. Admin dimension recalculation shrinking parcel below PHP 40.00 (0.25 kg * 40.00 = 10.00 -> floored to 40.00)
+        ParcelUnitDimensionUpdateRequest shrinkReq = buildDimensionUpdate("0.25", "10", "10", "10", true);
+
+        mockMvc.perform(put("/api/v1/parcel-units/" + aboveTrackingId + "/dimensions")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(shrinkReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.shippingFee").value(40.00))
+                .andExpect(jsonPath("$.totalAmount").value(50.00));
+
+        // 4. Manual override below PHP 40.00 (free shipment 0.00 and custom 25.00) remains allowed
+        ShipmentRegistrationRequest freeManualReq = new ShipmentRegistrationRequest();
+        freeManualReq.setClientId("CL-001");
+        freeManualReq.setRecipientAddress("Delivery street");
+        freeManualReq.setRecipientContact("09170000000");
+        freeManualReq.setQuantity(1);
+        freeManualReq.setChargeModel(ChargeModel.PER_KILO);
+        freeManualReq.setShippingFee(BigDecimal.ZERO);
+        freeManualReq.setOtherCharges(BigDecimal.ZERO);
+        freeManualReq.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+        freeManualReq.setExpectedRatePerKilo(new BigDecimal("40.00"));
+        freeManualReq.setExpectedVolumetricDivisor(5000);
+        freeManualReq.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("0.50"),
+                new BigDecimal("10"), new BigDecimal("10"), new BigDecimal("10"))));
+
+        mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(freeManualReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shippingFee").value(0.00))
+                .andExpect(jsonPath("$.totalAmount").value(0.00));
+
+        freeManualReq.setShippingFee(new BigDecimal("25.00"));
+        mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(freeManualReq)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.shippingFee").value(25.00))
+                .andExpect(jsonPath("$.totalAmount").value(25.00));
+    }
+
+    @Test
+    public void testShipmentDetailReturnsDbAppliedVolumetricDivisorForSnapshottedAndLegacyShipments() throws Exception {
+        SystemSetting setting = systemSettingRepository.findById(SystemSetting.DEFAULT_SETTING_ID).orElseThrow();
+        Integer originalDivisor = setting.getVolumetricDivisor();
+        try {
+            setting.setVolumetricDivisor(3500);
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+
+            Client client = clientRepository.findById("CL-001").orElseThrow();
+            client.setRatePerKilo(new BigDecimal("40.00"));
+            clientRepository.saveAndFlush(client);
+
+            ShipmentRegistrationRequest req = new ShipmentRegistrationRequest();
+            req.setClientId("CL-001");
+            req.setRecipientAddress("Delivery street");
+            req.setRecipientContact("09170000000");
+            req.setQuantity(1);
+            req.setChargeModel(ChargeModel.PER_KILO);
+            req.setOtherCharges(BigDecimal.ZERO);
+            req.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+            req.setExpectedRatePerKilo(new BigDecimal("40.00"));
+            req.setExpectedVolumetricDivisor(3500);
+            req.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("2.00"),
+                    new BigDecimal("50"), new BigDecimal("40"), new BigDecimal("35"))));
+
+            MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                            .header("Authorization", adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.appliedVolumetricDivisor").value(3500))
+                    .andReturn();
+            String shipmentId = objectMapper.readTree(created.getResponse().getContentAsString()).get("shipmentId").asText();
+
+            // 1. Snapshotted shipment returns its stored DB divisor (3500) and volumetric weight (70000 / 3500 = 20.00)
+            mockMvc.perform(get("/api/v1/shipments/" + shipmentId)
+                            .header("Authorization", adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.appliedVolumetricDivisor").value(3500))
+                    .andExpect(jsonPath("$.volumetricWeightKg").value(20.0));
+
+            // 2. Legacy shipment with null appliedVolumetricDivisor resolves and returns current DB divisor (3500)
+            Shipment persisted = shipmentRepository.findById(shipmentId).orElseThrow();
+            persisted.setAppliedVolumetricDivisor(null);
+            persisted.setTotalVolumetricWeight(null);
+            shipmentRepository.saveAndFlush(persisted);
+
+            mockMvc.perform(get("/api/v1/shipments/" + shipmentId)
+                            .header("Authorization", adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.appliedVolumetricDivisor").value(3500))
+                    .andExpect(jsonPath("$.volumetricWeightKg").value(20.0));
+        } finally {
+            setting.setVolumetricDivisor(originalDivisor);
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+        }
     }
 
     private void cleanupNonTransactionalShipment(String shipmentId) {

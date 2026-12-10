@@ -218,6 +218,12 @@ export default function ShipmentDetailScreen() {
     || Number(u.widthCm) !== Number(firstUnit?.widthCm)
     || Number(u.heightCm) !== Number(firstUnit?.heightCm)
   ));
+  const appliedVolumetricDivisor = Number(shipment.appliedVolumetricDivisor) > 0
+    ? Number(shipment.appliedVolumetricDivisor)
+    : null;
+  const formattedDivisor = appliedVolumetricDivisor
+    ? appliedVolumetricDivisor.toLocaleString()
+    : null;
 
   return (
     <AppShell>
@@ -342,7 +348,9 @@ export default function ShipmentDetailScreen() {
                 <Text style={styles.metricValue}>{Number(shipment.volumeCm3 || 70000).toLocaleString()} cm³</Text>
               </View>
               <View style={styles.metricItem}>
-                <Text style={styles.metricLabel}>VOLUMETRIC WEIGHT (÷5,000)</Text>
+                <Text style={styles.metricLabel}>
+                  {formattedDivisor ? `VOLUMETRIC WEIGHT (÷${formattedDivisor})` : 'VOLUMETRIC WEIGHT'}
+                </Text>
                 <Text style={styles.metricValue}>{Number(shipment.volumetricWeightKg || 14).toFixed(2)} kg</Text>
               </View>
               <View style={styles.metricItem}>
@@ -354,8 +362,8 @@ export default function ShipmentDetailScreen() {
 
             <Text style={styles.footnote}>
               {hasMixedDimensions
-                ? 'Per-unit dimensions vary — see Parcel Units table below | Volumetric = Volume / divisor | auto-computed'
-                : `Dimensions: ${shipment.lengthCm || 50} cm × ${shipment.widthCm || 40} cm × ${shipment.heightCm || 35} cm per unit | Volumetric = Volume / divisor | auto-computed`}
+                ? `Per-unit dimensions vary — see Parcel Units table below | Volumetric = Volume / ${formattedDivisor || 'divisor'} | auto-computed`
+                : `Dimensions: ${shipment.lengthCm || 50} cm × ${shipment.widthCm || 40} cm × ${shipment.heightCm || 35} cm per unit | Volumetric = Volume / ${formattedDivisor || 'divisor'} | auto-computed`}
             </Text>
           </Card>
 

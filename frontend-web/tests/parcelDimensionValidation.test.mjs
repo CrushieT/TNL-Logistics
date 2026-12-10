@@ -89,6 +89,31 @@ test('previewUpdatedShipmentMetrics recomputes shipment rollups and fee floor ac
   assert.equal(shrunk.isBelowAmountPaid, true);
 });
 
+test('previewUpdatedShipmentMetrics enforces 40 minimum shipping fee when recalculated below floor', () => {
+  const smallShipment = {
+    appliedVolumetricDivisor: 5000,
+    appliedRatePerKilo: 50,
+    otherCharges: 15,
+    amountPaid: 0,
+    units: [
+      { trackingId: 'TRK-SMALL', weightKg: 2, lengthCm: 10, widthCm: 10, heightCm: 10 },
+    ],
+  };
+
+  // 0.2 kg * 50/kg = 10 -> floored to 40, total = 40 + 15 = 55
+  const preview = previewUpdatedShipmentMetrics(smallShipment, 'TRK-SMALL', {
+    weightKg: '0.2',
+    lengthCm: '10',
+    widthCm: '10',
+    heightCm: '10',
+  });
+  assert.equal(preview.isValid, true);
+  assert.equal(preview.billableWeight, 0.2);
+  assert.equal(preview.recalculatedShippingFee, 40);
+  assert.equal(preview.recalculatedTotalAmount, 55);
+  assert.equal(preview.isBelowAmountPaid, false);
+});
+
 test('buildParcelDimensionUpdatePayload builds clean request with optional expectedRevision', () => {
   const payload = buildParcelDimensionUpdatePayload(
     { weightKg: '5.5', lengthCm: '40', widthCm: '30', heightCm: '20' },

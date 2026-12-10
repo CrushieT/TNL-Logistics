@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   buildInitialEditForm,
@@ -160,18 +161,30 @@ test('responseCache invalidates shipment and dashboard slots on SHIPMENT_UPDATED
   assert.equal(getCacheRevision(CACHE_SLOTS.DASHBOARD), beforeDashboard + 2);
 });
 
-test('calculateShippingFeeForRate computes fixed-point half-up fee and rejects invalid inputs', () => {
+test('calculateShippingFeeForRate computes fixed-point half-up fee with 40 minimum and rejects invalid inputs', () => {
   assert.deepEqual(calculateShippingFeeForRate(21.25, 250), {
     feeCents: 531250,
     feeAmount: 5312.5,
     editableValue: '5312.5',
   });
+  assert.deepEqual(calculateShippingFeeForRate(4.115, 10.05), {
+    feeCents: 4136,
+    feeAmount: 41.36,
+    editableValue: '41.36',
+  });
   assert.deepEqual(calculateShippingFeeForRate(1.115, 10.05), {
-    feeCents: 1121,
-    feeAmount: 11.21,
-    editableValue: '11.21',
+    feeCents: 4000,
+    feeAmount: 40,
+    editableValue: '40',
   });
   assert.equal(calculateShippingFeeForRate(0, 250), null);
   assert.equal(calculateShippingFeeForRate(10, null), null);
   assert.equal(calculateShippingFeeForRate('bad', 100), null);
+});
+
+test('shipment detail page renders dynamic appliedVolumetricDivisor instead of hardcoded 5,000', () => {
+  const source = readFileSync(new URL('../src/app/shipments/[shipmentId]/index.js', import.meta.url), 'utf8');
+  assert.ok(!source.includes('VOLUMETRIC WEIGHT (÷5,000)'));
+  assert.ok(source.includes('shipment.appliedVolumetricDivisor'));
+  assert.ok(source.includes('VOLUMETRIC WEIGHT (÷${formattedDivisor})'));
 });

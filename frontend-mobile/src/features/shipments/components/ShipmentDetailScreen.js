@@ -163,9 +163,12 @@ export function ShipmentDetailScreen({ shipmentId }) {
   const totalVolumeCm3 = shipment.volumeCm3 != null
     ? Number(shipment.volumeCm3)
     : units.reduce((sum, u) => sum + (Number(u.volumeCm3) || 0), 0);
+  const appliedDivisor = Number(shipment.appliedVolumetricDivisor) > 0
+    ? Number(shipment.appliedVolumetricDivisor)
+    : 5000;
   const billableWeightKg = shipment.billableWeightKg != null
     ? Number(shipment.billableWeightKg)
-    : (totalVolumeCm3 > 0 ? Math.max(totalWeightKg, totalVolumeCm3 / 5000) : totalWeightKg);
+    : (totalVolumeCm3 > 0 ? Math.max(totalWeightKg, totalVolumeCm3 / appliedDivisor) : totalWeightKg);
 
   const hasMetrics = totalWeightKg > 0 || totalVolumeCm3 > 0 || billableWeightKg > 0;
   const formattedVolumeCm3 = totalVolumeCm3 > 0
