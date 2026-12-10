@@ -25,7 +25,7 @@ test('batch review explains loss without calling an unfinished parcel delivered'
 test('mobile reprints retain and identify every original manifest member', () => {
   const html = buildWaybillHtml({ waybillId: 'WYB-2026-0001', statusLabel: 'Closed with Loss', deliveredCount: 1, lostCount: 1,
     parcels: [{ trackingId: 'TRK-OK' }, { trackingId: '<TRK-LOST>', lost: true }], totalQuantity: 2 });
-  assert.ok(html.includes('Delivered: 1 | Lost: 1'));
+  assert.ok(!html.includes('Reconciliation:'));
   assert.ok(html.includes('Lost: </span><b class="lost-val">1</b>'));
   assert.ok(html.includes('Package 1 of 2') || html.includes('1 Box of 2'));
 });
@@ -62,10 +62,10 @@ test('the production Dispatch queue rejects lost arrivals and loaded parcels bef
   assert.equal(error, '');
 });
 
-test('ParcelDetailScreen prompts for confirmation before reprinting an already printed label', () => {
+test('ParcelDetailScreen opens label preview with reprint flag before reprinting an already printed label', () => {
   const source = readFileSync(new URL('../src/features/shipments/components/ParcelDetailScreen.js', import.meta.url), 'utf8');
-  assert.ok(source.includes('confirmReprintVisible'));
-  assert.ok(source.includes('REPRINT CONFIRMATION'));
+  assert.ok(!source.includes('confirmReprintVisible'));
+  assert.ok(source.includes('isReprint={isPrinted}'));
   assert.ok(source.includes('handleReprintPress'));
 
   // Test the pure decision function extracted from ParcelDetailScreen
