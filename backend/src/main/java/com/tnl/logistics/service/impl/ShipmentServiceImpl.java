@@ -37,6 +37,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     private static final BigDecimal MAX_DECIMAL_12_2 = new BigDecimal("9999999999.99");
     private static final BigDecimal MAX_CBM_10_4 = new BigDecimal("999999.9999");
     private static final BigDecimal ONE_MILLION = new BigDecimal("1000000");
+    private static final BigDecimal MINIMUM_SHIPPING_FEE = new BigDecimal("40.00");
 
     private final ShipmentRepository shipmentRepository;
     private final ParcelUnitRepository parcelUnitRepository;
@@ -199,7 +200,9 @@ public class ShipmentServiceImpl implements ShipmentService {
         BigDecimal roundedActualWeight = totalActualWeight.setScale(2, RoundingMode.HALF_UP);
         BigDecimal totalVolumetricWeight = totalVolumeCm3.divide(divisorBd, 2, RoundingMode.HALF_UP);
         BigDecimal billableWeight = roundedActualWeight.max(totalVolumetricWeight);
-        BigDecimal calculatedShippingFee = billableWeight.multiply(effectiveRatePerKilo).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal calculatedShippingFee = billableWeight.multiply(effectiveRatePerKilo)
+                .setScale(2, RoundingMode.HALF_UP)
+                .max(MINIMUM_SHIPPING_FEE);
         BigDecimal shippingFee;
         if (request.getShippingFee() != null) {
             BigDecimal manualFee = request.getShippingFee();
@@ -976,7 +979,9 @@ public class ShipmentServiceImpl implements ShipmentService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "RATE_PER_KILO_NOT_CONFIGURED: Neither a shipment rate nor an active rate per kilo is configured.");
             }
-            BigDecimal recalculatedFee = billableWeight.multiply(effectiveRate).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal recalculatedFee = billableWeight.multiply(effectiveRate)
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .max(MINIMUM_SHIPPING_FEE);
             BigDecimal otherCharges = shipment.getOtherCharges() != null ? shipment.getOtherCharges() : BigDecimal.ZERO;
             BigDecimal newTotal = recalculatedFee.add(otherCharges);
 

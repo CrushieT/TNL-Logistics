@@ -1,4 +1,4 @@
-import { calculateTotalCents, parsePositiveDecimal } from './fixedPointPricing.mjs';
+import { calculateTotalCents, MINIMUM_SHIPPING_FEE_CENTS, parsePositiveDecimal } from './fixedPointPricing.mjs';
 
 export const MAX_ROUTE_LENGTH = 150;
 export const MAX_DESCRIPTION_LENGTH = 120;
@@ -110,7 +110,8 @@ export function calculateShippingFeeForRate(billableWeight, ratePerKilo) {
   }
   const denominator = 1000000n; // 10^4 * 10^4 / 100 (cents)
   const numerator = weightUnits * rateUnits;
-  const feeCents = Number((numerator * 2n + denominator) / (denominator * 2n));
+  const rawFeeCents = (numerator * 2n + denominator) / (denominator * 2n);
+  const feeCents = Number(rawFeeCents < MINIMUM_SHIPPING_FEE_CENTS ? MINIMUM_SHIPPING_FEE_CENTS : rawFeeCents);
   if (!Number.isFinite(feeCents) || feeCents < 0 || feeCents > MAX_AMOUNT_CENTS) {
     return null;
   }
