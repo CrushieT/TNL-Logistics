@@ -6,6 +6,7 @@ import * as scanner from '../src/features/scanner/scannerFlow.mjs';
 import * as shipments from '../src/features/waybills/shipmentOptionsFlow.mjs';
 import * as options from '../src/features/waybills/waybillOptionsFlow.mjs';
 import * as returns from '../src/features/waybills/waybillReturnFlow.mjs';
+import * as printWaybill from '../src/features/waybills/printWaybill.mjs';
 import * as vehicleOptions from '../src/features/scanner/vehicleOptionsFlow.mjs';
 import * as access from '../src/features/auth/services/roleAccess.mjs';
 
@@ -102,6 +103,7 @@ function mount(screenKind = 'dispatch') {
     if (dependency.endsWith('shipmentOptionsFlow.mjs')) return shipments;
     if (dependency.endsWith('waybillOptionsFlow.mjs')) return options;
     if (dependency.endsWith('waybillReturnFlow.mjs')) return returns;
+    if (dependency.endsWith('printWaybill.mjs')) return printWaybill;
     if (dependency.endsWith('roleAccess.mjs')) return access;
     if (dependency.endsWith('waybillApi')) return {
       getWaybill: (waybillId) => readWaybill(waybillId),
