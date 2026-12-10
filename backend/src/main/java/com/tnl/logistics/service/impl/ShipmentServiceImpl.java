@@ -522,7 +522,6 @@ public class ShipmentServiceImpl implements ShipmentService {
 
         // Calculation snapshots
         resp.setAppliedRatePerKilo(shipment.getAppliedRatePerKilo());
-        resp.setAppliedVolumetricDivisor(shipment.getAppliedVolumetricDivisor());
         resp.setTotalActualWeight(shipment.getTotalActualWeight());
         resp.setTotalVolumetricWeight(shipment.getTotalVolumetricWeight());
         resp.setBillableWeight(shipment.getBillableWeight());
@@ -563,6 +562,7 @@ public class ShipmentServiceImpl implements ShipmentService {
                 : ((systemSettingService != null && systemSettingService.getVolumetricDivisor() != null)
                 ? systemSettingService.getVolumetricDivisor()
                 : 5000);
+        resp.setAppliedVolumetricDivisor(divisor);
 
         BigDecimal volumetricWeight = shipment.getTotalVolumetricWeight() != null
                 ? shipment.getTotalVolumetricWeight()

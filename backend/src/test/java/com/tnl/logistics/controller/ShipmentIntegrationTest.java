@@ -3076,6 +3076,66 @@ public class ShipmentIntegrationTest {
                 .andExpect(jsonPath("$.totalAmount").value(25.00));
     }
 
+    @Test
+    public void testShipmentDetailReturnsDbAppliedVolumetricDivisorForSnapshottedAndLegacyShipments() throws Exception {
+        SystemSetting setting = systemSettingRepository.findById(SystemSetting.DEFAULT_SETTING_ID).orElseThrow();
+        Integer originalDivisor = setting.getVolumetricDivisor();
+        try {
+            setting.setVolumetricDivisor(3500);
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+
+            Client client = clientRepository.findById("CL-001").orElseThrow();
+            client.setRatePerKilo(new BigDecimal("40.00"));
+            clientRepository.saveAndFlush(client);
+
+            ShipmentRegistrationRequest req = new ShipmentRegistrationRequest();
+            req.setClientId("CL-001");
+            req.setRecipientAddress("Delivery street");
+            req.setRecipientContact("09170000000");
+            req.setQuantity(1);
+            req.setChargeModel(ChargeModel.PER_KILO);
+            req.setOtherCharges(BigDecimal.ZERO);
+            req.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+            req.setExpectedRatePerKilo(new BigDecimal("40.00"));
+            req.setExpectedVolumetricDivisor(3500);
+            req.setParcels(List.of(new ParcelUnitRequest(1, new BigDecimal("2.00"),
+                    new BigDecimal("50"), new BigDecimal("40"), new BigDecimal("35"))));
+
+            MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                            .header("Authorization", adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.appliedVolumetricDivisor").value(3500))
+                    .andReturn();
+            String shipmentId = objectMapper.readTree(created.getResponse().getContentAsString()).get("shipmentId").asText();
+
+            // 1. Snapshotted shipment returns its stored DB divisor (3500) and volumetric weight (70000 / 3500 = 20.00)
+            mockMvc.perform(get("/api/v1/shipments/" + shipmentId)
+                            .header("Authorization", adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.appliedVolumetricDivisor").value(3500))
+                    .andExpect(jsonPath("$.volumetricWeightKg").value(20.0));
+
+            // 2. Legacy shipment with null appliedVolumetricDivisor resolves and returns current DB divisor (3500)
+            Shipment persisted = shipmentRepository.findById(shipmentId).orElseThrow();
+            persisted.setAppliedVolumetricDivisor(null);
+            persisted.setTotalVolumetricWeight(null);
+            shipmentRepository.saveAndFlush(persisted);
+
+            mockMvc.perform(get("/api/v1/shipments/" + shipmentId)
+                            .header("Authorization", adminToken))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.appliedVolumetricDivisor").value(3500))
+                    .andExpect(jsonPath("$.volumetricWeightKg").value(20.0));
+        } finally {
+            setting.setVolumetricDivisor(originalDivisor);
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+        }
+    }
+
     private void cleanupNonTransactionalShipment(String shipmentId) {
         if (shipmentId == null) return;
         jdbcTemplate.update("DELETE FROM tracking_event WHERE tracking_id IN (SELECT tracking_id FROM parcel_unit WHERE shipment_id = ?)", shipmentId);

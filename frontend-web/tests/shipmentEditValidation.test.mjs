@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import {
   buildInitialEditForm,
@@ -179,4 +180,11 @@ test('calculateShippingFeeForRate computes fixed-point half-up fee with 40 minim
   assert.equal(calculateShippingFeeForRate(0, 250), null);
   assert.equal(calculateShippingFeeForRate(10, null), null);
   assert.equal(calculateShippingFeeForRate('bad', 100), null);
+});
+
+test('shipment detail page renders dynamic appliedVolumetricDivisor instead of hardcoded 5,000', () => {
+  const source = readFileSync(new URL('../src/app/shipments/[shipmentId]/index.js', import.meta.url), 'utf8');
+  assert.ok(!source.includes('VOLUMETRIC WEIGHT (÷5,000)'));
+  assert.ok(source.includes('shipment.appliedVolumetricDivisor'));
+  assert.ok(source.includes('VOLUMETRIC WEIGHT (÷${formattedDivisor})'));
 });
