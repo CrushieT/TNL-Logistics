@@ -25,6 +25,7 @@ import com.tnl.logistics.repository.SoaBatchRepository;
 import com.tnl.logistics.repository.SoaRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,6 +64,13 @@ public class SoaIntegrationTest {
 
     @Autowired
     private com.tnl.logistics.service.SystemSettingService systemSettingService;
+
+    @Autowired
+    private com.tnl.logistics.service.CollectionsService collectionsService;
+
+    private LocalDate activeCycleDate() {
+        return collectionsService.calculateActiveCycleDate(LocalDate.now(ZoneId.of("Asia/Manila")));
+    }
 
     @BeforeEach
     void setUp() {
@@ -105,7 +113,7 @@ public class SoaIntegrationTest {
                 .content(objectMapper.writeValueAsString(request))).andExpect(status().isCreated()).andReturn();
         String shipmentId = objectMapper.readTree(result.getResponse().getContentAsString()).get("shipmentId").asText();
         mockMvc.perform(post("/api/v1/soa/save").contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(new SaveStatementRequest("CL-SOA-001", LocalDate.now(),
+                .content(objectMapper.writeValueAsString(new SaveStatementRequest("CL-SOA-001", activeCycleDate(),
                         new BigDecimal("300.00"), "Approved adjustment", "Collector"))))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.amountDue").value(200.00));
         mockMvc.perform(get("/api/v1/payments/shipment/" + shipmentId)).andExpect(status().isOk())
@@ -189,7 +197,7 @@ public class SoaIntegrationTest {
         // 3. Save Statement with itemized deduction and collector
         SaveStatementRequest saveReq = new SaveStatementRequest(
                 "CL-001",
-                LocalDate.now(),
+                activeCycleDate(),
                 new BigDecimal("150.00"),
                 "Refused damaged outer packaging",
                 "Carlos Mendoza (Field Collector)"
@@ -427,7 +435,7 @@ public class SoaIntegrationTest {
 
         SaveStatementRequest settleRequest = new SaveStatementRequest(
                 "CL-SOA-001",
-                LocalDate.now(),
+                activeCycleDate(),
                 new BigDecimal("500.00"),
                 "Approved full statement adjustment",
                 "Carlos Mendoza"
@@ -475,7 +483,7 @@ public class SoaIntegrationTest {
 
         SaveStatementRequest reopenRequest = new SaveStatementRequest(
                 "CL-SOA-001",
-                LocalDate.now(),
+                activeCycleDate(),
                 new BigDecimal("300.00"),
                 "Reduced statement adjustment",
                 "Carlos Mendoza"
@@ -504,17 +512,17 @@ public class SoaIntegrationTest {
     @Test
     @WithMockUser(username = "USR-ADMIN", roles = {"ADMIN"})
     void testManualSoaBatchIsolationBetweenDistinctClients() throws Exception {
-        LocalDate today = LocalDate.now();
+        LocalDate cycleDate = activeCycleDate();
         SaveStatementRequest saveReq1 = new SaveStatementRequest(
                 "CL-001",
-                today,
+                cycleDate,
                 BigDecimal.ZERO,
                 null,
                 "Carlos Mendoza"
         );
         SaveStatementRequest saveReq2 = new SaveStatementRequest(
                 "CL-002",
-                today,
+                cycleDate,
                 BigDecimal.ZERO,
                 null,
                 "Carlos Mendoza"
@@ -586,7 +594,7 @@ public class SoaIntegrationTest {
         // 3. Save SOA for CL-SOA-001
         SaveStatementRequest saveReq = new SaveStatementRequest(
                 "CL-SOA-001",
-                LocalDate.now(),
+                activeCycleDate(),
                 BigDecimal.ZERO,
                 null,
                 "Carlos Mendoza"

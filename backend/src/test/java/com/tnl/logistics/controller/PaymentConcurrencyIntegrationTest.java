@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.Supplier;
@@ -83,7 +84,7 @@ class PaymentConcurrencyIntegrationTest {
         String adminId = users.findByRoleAndActiveTrue(UserRole.ADMIN).getFirst().getUserId();
         List<Integer> outcomes = race(() -> pay(fixture.shipmentIds().getFirst(), "200.00"), () -> {
             try {
-                soaService.saveStatement(new SaveStatementRequest(fixture.clientId(), LocalDate.now(),
+                soaService.saveStatement(new SaveStatementRequest(fixture.clientId(), activeCycleDate(),
                         new BigDecimal("400.00"), "Concurrent adjustment", "Collector"), adminId);
                 return 201;
             } catch (IllegalArgumentException exception) {
@@ -113,7 +114,7 @@ class PaymentConcurrencyIntegrationTest {
         });
         String adminId = users.findByRoleAndActiveTrue(UserRole.ADMIN).getFirst().getUserId();
         assertEquals(List.of(201, 201), race(() -> pay(fixture.shipmentIds().getFirst(), "100.00"), () -> {
-            soaService.saveStatement(new SaveStatementRequest(fixture.clientId(), LocalDate.now(),
+            soaService.saveStatement(new SaveStatementRequest(fixture.clientId(), activeCycleDate(),
                     new BigDecimal("300.00"), "First statement", "Collector"), adminId);
             return 201;
         }));
@@ -351,6 +352,10 @@ class PaymentConcurrencyIntegrationTest {
         }
     }
 
+    private LocalDate activeCycleDate() {
+        return collectionService.calculateActiveCycleDate(LocalDate.now(ZoneId.of("Asia/Manila")));
+    }
+
     private Fixture createFixture(int shipmentCount, String deduction) {
         return new TransactionTemplate(transactionManager).execute(status -> {
             String suffix = UUID.randomUUID().toString().substring(0, 8);
@@ -358,7 +363,7 @@ class PaymentConcurrencyIntegrationTest {
             clientIds.add(clientId);
             Client client = clients.save(new Client(clientId, "Payment race " + suffix, "Address", "09170000000",
                     null, ChargeModel.FLAT, true));
-            LocalDate closingDate = collectionService.calculateActiveCycleDate(LocalDate.now());
+            LocalDate closingDate = activeCycleDate();
             BigDecimal charges = new BigDecimal("500.00").multiply(BigDecimal.valueOf(shipmentCount));
             BigDecimal balance = charges.subtract(new BigDecimal(deduction));
             WeeklyCollection collection = collections.save(new WeeklyCollection("COL-PAY-" + suffix, client,
