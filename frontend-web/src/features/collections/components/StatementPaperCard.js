@@ -128,7 +128,7 @@ function PaymentInstructionsBox({ bankName, accountName, accountNumber }) {
  */
 export default function StatementPaperCard({
   data,
-  currentUser = { name: 'Maria Santos', role: 'Administrator' },
+  currentUser = null,
   liveDeduction,
   liveDeductionNote,
   liveCollectedBy,
@@ -416,7 +416,11 @@ export default function StatementPaperCard({
                     {/* Signature 1: Prepared by */}
                     <View style={styles.sigCol}>
                       <View style={styles.sigNameWrap}>
-                        <Text style={styles.sigNameText}>{data.activeVersion ? data.capturedByName || '' : currentUser?.name || 'Maria Santos'}</Text>
+                        <Text style={styles.sigNameText}>
+                          {data.activeVersion
+                            ? data.capturedByName || ''
+                            : currentUser?.fullName || currentUser?.name || currentUser?.username || ''}
+                        </Text>
                       </View>
                       <View style={styles.sigLine} />
                       <Text style={styles.sigText}>Prepared by</Text>

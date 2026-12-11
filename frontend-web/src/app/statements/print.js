@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Platform, ActivityIndicator, TouchableOpacity, 
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { colors, fonts, spacing, radius } from '../../theme';
 import { getStatementPreview, ensureV1Snapshot } from '../../features/collections/services/collectionsApi';
+import { getCurrentUser } from '../../services/api/client';
 import StatementPaperCard, {
   useStatementLogo,
 } from '../../features/collections/components/StatementPaperCard';
@@ -15,6 +16,7 @@ import {
 export default function StatementPrintScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
+  const currentUser = getCurrentUser();
 
   const clientId = params.clientId || '';
   const cycle = params.cycle || '';
@@ -253,6 +255,7 @@ export default function StatementPrintScreen() {
           <View nativeID="print-canvas-wrap" style={styles.paperWrap}>
             <StatementPaperCard
               data={statementData}
+              currentUser={currentUser}
               copies={STATEMENT_PRINT_COPY_COUNT}
               showCopyLabels
               isPrint

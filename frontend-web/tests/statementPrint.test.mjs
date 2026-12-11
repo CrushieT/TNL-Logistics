@@ -628,3 +628,36 @@ for (const change of ['client', 'cycle', 'session', 'unmount']) {
     assert.equal(versionButton(screen, 99), undefined);
   });
 }
+
+test('StatementPaperCard and SOA screens use logged-in admin for Prepared by with no hardcoded Maria Santos fallback', () => {
+  const react = { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), useMemo: callback => callback(), useState: initial => [initial, () => {}], useEffect: () => {} };
+  const native = { View: 'View', Text: 'Text', Image: 'Image', Platform: { OS: 'web', select: options => options.web }, StyleSheet: { create: styles => styles } };
+  const themeValues = new Proxy({}, { get: () => 'sans-serif' });
+  const component = loadProductionModule('../src/features/collections/components/StatementPaperCard.js', dependency => {
+    if (dependency.endsWith('/api/client')) return { default: {} };
+    if (dependency === 'react') return { __esModule: true, default: react, ...react };
+    if (dependency === 'react-native') return native;
+    if (dependency === '../../../theme') return { colors: themeValues, fonts: themeValues, spacing: themeValues, radius: themeValues };
+    if (dependency.endsWith('collectionsUtils')) return { formatCurrency: value => String(value) };
+    if (dependency.endsWith('statementPrintModel.mjs')) return statementModel;
+    if (dependency.endsWith('.png')) return 'logo.png';
+    throw new Error(`Unexpected import ${dependency}`);
+  }).default;
+  const text = node => typeof node === 'string' || typeof node === 'number' ? String(node) : Array.isArray(node) ? node.map(text).join(' ') : node?.children ? node.children.map(text).join(' ') : '';
+
+  const liveData = { ...printableStatement, isLive: true, items: [{ shipmentId: 'SHP-1' }] };
+
+  const withFullName = text(component({ data: liveData, currentUser: { fullName: 'Juan Dela Cruz', username: 'admin' }, showLogo: false }));
+  assert.match(withFullName, /Juan Dela Cruz/);
+  assert.doesNotMatch(withFullName, /Maria Santos/);
+
+  const withoutUser = text(component({ data: liveData, showLogo: false }));
+  assert.doesNotMatch(withoutUser, /Maria Santos/);
+
+  const statementsSource = readFileSync(new URL('../src/app/statements.js', import.meta.url), 'utf8');
+  const printSource = readFileSync(new URL('../src/app/statements/print.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(statementsSource, /Maria Santos/);
+  assert.doesNotMatch(printSource, /Maria Santos/);
+  assert.ok(statementsSource.includes('getCurrentUser()'));
+  assert.ok(printSource.includes('getCurrentUser()'));
+});
