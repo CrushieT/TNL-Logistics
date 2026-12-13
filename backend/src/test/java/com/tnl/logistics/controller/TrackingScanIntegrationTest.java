@@ -1288,6 +1288,86 @@ public class TrackingScanIntegrationTest {
         }
     }
 
+    @Test
+    public void testMultiParcelBatchScanPersistsAllEventsStatusesAndRollupCorrectly() throws Exception {
+        ShipmentRegistrationRequest createReq = new ShipmentRegistrationRequest();
+        createReq.setClientId("CL-001");
+        createReq.setRecipientAddress("Batched Arrival St");
+        createReq.setRecipientContact("09175551234");
+        createReq.setQuantity(10);
+        createReq.setChargeModel(ChargeModel.PER_KILO);
+        createReq.setShippingFee(new BigDecimal("400.00"));
+        createReq.setOtherCharges(BigDecimal.ZERO);
+        createReq.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+        createReq.setExpectedRatePerKilo(new BigDecimal("100.00"));
+        createReq.setExpectedVolumetricDivisor(5000);
+        List<ParcelUnitRequest> parcels = new ArrayList<>();
+        for (int i = 1; i <= 10; i++) {
+            parcels.add(new ParcelUnitRequest(i, new BigDecimal("1.0"), new BigDecimal("10"), new BigDecimal("10"), new BigDecimal("10")));
+        }
+        createReq.setParcels(parcels);
+
+        MvcResult created = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isCreated())
+                .andReturn();
+        var createdJson = objectMapper.readTree(created.getResponse().getContentAsString());
+        List<String> trackingIds = new ArrayList<>();
+        createdJson.get("trackingIds").forEach(node -> trackingIds.add(node.asText()));
+        assertEquals(10, trackingIds.size());
+
+        // 1. Batch-load all 10 parcels onto truck
+        BatchTrackingScanRequest loadReq = new BatchTrackingScanRequest();
+        loadReq.setTrackingIds(trackingIds);
+        loadReq.setTargetStatus(ParcelStatus.LOADED_ON_TRUCK);
+        loadReq.setVehicleId("VH-001");
+        loadReq.setRemarks("Batch truck load");
+
+        mockMvc.perform(post("/api/v1/tracking-events/batch-scan")
+                        .header("Authorization", fieldToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(loadReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[0].transitionApplied").value(true))
+                .andExpect(jsonPath("$[9].statusRollup").value("10 / 10 Loaded on Truck"));
+
+        // 2. Batch-arrive all 10 parcels in Daet
+        long eventsBeforeArrival = trackingEventRepository.count();
+        BatchTrackingScanRequest arriveReq = new BatchTrackingScanRequest();
+        arriveReq.setTrackingIds(trackingIds);
+        arriveReq.setTargetStatus(ParcelStatus.ARRIVED_AT_TNL);
+        arriveReq.setRemarks("Batch arrival in Daet");
+
+        mockMvc.perform(post("/api/v1/tracking-events/batch-scan")
+                        .header("Authorization", haulerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(arriveReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(10))
+                .andExpect(jsonPath("$[0].transitionApplied").value(true))
+                .andExpect(jsonPath("$[9].statusRollup").value("10 / 10 Arrived in Daet"));
+
+        assertEquals(eventsBeforeArrival + 10, trackingEventRepository.count());
+        for (String tid : trackingIds) {
+            ParcelUnit unit = parcelUnitRepository.findById(tid).orElseThrow();
+            assertEquals(ParcelStatus.ARRIVED_AT_TNL, unit.getCurrentStatus());
+            assertNull(unit.getCurrentVehicle());
+        }
+
+        // 3. Replaying the same batch is idempotent and inserts zero extra tracking_event rows
+        mockMvc.perform(post("/api/v1/tracking-events/batch-scan")
+                        .header("Authorization", haulerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(arriveReq)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].transitionApplied").value(false))
+                .andExpect(jsonPath("$[9].statusRollup").value("10 / 10 Arrived in Daet"));
+        assertEquals(eventsBeforeArrival + 10, trackingEventRepository.count());
+    }
+
     private void assertTransitionAuthority(UserRole role, Set<ParcelStatus> allowedStatuses) {
         for (ParcelStatus targetStatus : ParcelStatus.values()) {
             TrackingTransitionPolicy.StaffAuthorizationDecision expected = allowedStatuses.contains(targetStatus)

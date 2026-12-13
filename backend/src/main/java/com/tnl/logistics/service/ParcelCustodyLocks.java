@@ -20,29 +20,39 @@ public class ParcelCustodyLocks {
         return shipment;
     }
 
+    private void lockShipments(Collection<String> shipmentIds) {
+        List<Shipment> shipments = entityManager.createQuery(
+                "select s from Shipment s where s.shipmentId in :ids order by s.shipmentId", Shipment.class)
+                .setParameter("ids", shipmentIds)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        if (shipments.size() != shipmentIds.size()) throw missing();
+    }
+
     private void lockWaybills(Collection<String> shipmentIds) {
-        List<Waybill> waybills = entityManager.createQuery(
+        entityManager.createQuery(
                 "select w from Waybill w where w.shipment.shipmentId in :ids order by w.waybillId", Waybill.class)
-                .setParameter("ids", shipmentIds).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
-        for (Waybill waybill : waybills) entityManager.refresh(waybill, LockModeType.PESSIMISTIC_WRITE);
+                .setParameter("ids", shipmentIds)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
     }
 
     public List<ParcelUnit> lockParcels(Collection<String> trackingIds) {
         if (trackingIds.isEmpty()) throw missing();
+        List<String> distinctIds = trackingIds.stream().distinct().sorted().toList();
         entityManager.flush();
         List<String> shipmentIds = entityManager.createQuery(
                 "select distinct p.shipment.shipmentId from ParcelUnit p where p.trackingId in :ids order by p.shipment.shipmentId", String.class)
-                .setParameter("ids", trackingIds).getResultList();
-        shipmentIds.forEach(this::lockShipment);
+                .setParameter("ids", distinctIds).getResultList();
         if (shipmentIds.isEmpty()) throw missing();
+        lockShipments(shipmentIds);
         lockWaybills(shipmentIds);
-        List<ParcelUnit> parcels = new ArrayList<>();
-        for (String trackingId : trackingIds.stream().distinct().sorted().toList()) {
-            ParcelUnit parcel = entityManager.find(ParcelUnit.class, trackingId);
-            if (parcel == null) throw missing();
-            entityManager.refresh(parcel, LockModeType.PESSIMISTIC_WRITE);
-            parcels.add(parcel);
-        }
+        List<ParcelUnit> parcels = entityManager.createQuery(
+                "select p from ParcelUnit p where p.trackingId in :ids order by p.trackingId", ParcelUnit.class)
+                .setParameter("ids", distinctIds)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+        if (parcels.size() != distinctIds.size()) throw missing();
         return parcels;
     }
 
@@ -61,11 +71,11 @@ public class ParcelCustodyLocks {
     }
 
     public List<ParcelUnit> lockManifestParcels(String waybillId) {
-        List<ParcelUnit> parcels = entityManager.createQuery(
+        return entityManager.createQuery(
                 "select p from ParcelUnit p where p.waybill.waybillId = :id order by p.trackingId", ParcelUnit.class)
-                .setParameter("id", waybillId).setLockMode(LockModeType.PESSIMISTIC_WRITE).getResultList();
-        for (ParcelUnit parcel : parcels) entityManager.refresh(parcel, LockModeType.PESSIMISTIC_WRITE);
-        return parcels;
+                .setParameter("id", waybillId)
+                .setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
     }
 
     private ResponseStatusException missing() {

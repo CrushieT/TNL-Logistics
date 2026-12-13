@@ -53,6 +53,6 @@ public class SystemSettingController {
 
     @GetMapping("/mobile-version")
     public ResponseEntity<MobileAppVersionDto> getMobileAppVersion() {
-        return ResponseEntity.ok(systemSettingService.getMobileAppVersion());
+        return ResponseEntity.ok(systemSettingService.getCachedMobileVersionPolicy());
     }
 }
