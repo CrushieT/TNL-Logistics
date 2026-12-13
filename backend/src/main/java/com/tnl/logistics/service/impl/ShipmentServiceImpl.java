@@ -10,6 +10,7 @@ import com.tnl.logistics.service.IdentifierCounterService;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -21,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -54,6 +56,7 @@ public class ShipmentServiceImpl implements ShipmentService {
     private final IdentifierCounterService identifierCounterService;
     private final ParcelLossEventRepository lossEvents;
     private final WaybillReturnScanRepository waybillReturnScanRepository;
+    private final JdbcTemplate jdbcTemplate;
 
     @jakarta.persistence.PersistenceContext
     private jakarta.persistence.EntityManager entityManager;
@@ -74,7 +77,8 @@ public class ShipmentServiceImpl implements ShipmentService {
                                com.tnl.logistics.service.SystemSettingService systemSettingService,
                                IdentifierCounterService identifierCounterService,
                                ParcelLossEventRepository lossEvents,
-                               WaybillReturnScanRepository waybillReturnScanRepository) {
+                               WaybillReturnScanRepository waybillReturnScanRepository,
+                               JdbcTemplate jdbcTemplate) {
         this.shipmentRepository = shipmentRepository;
         this.parcelUnitRepository = parcelUnitRepository;
         this.clientRepository = clientRepository;
@@ -90,6 +94,7 @@ public class ShipmentServiceImpl implements ShipmentService {
         this.identifierCounterService = identifierCounterService;
         this.lossEvents = lossEvents;
         this.waybillReturnScanRepository = waybillReturnScanRepository;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -262,12 +267,18 @@ public class ShipmentServiceImpl implements ShipmentService {
         shipmentRepository.save(shipment);
 
         // 4. Generate Sequential Tracking IDs (TRK-YYYY-XXXXXX) & Process Parcel Units
-        List<String> trackingIds = new ArrayList<>();
+        int parcelCount = request.getParcels().size();
+        List<String> trackingIds = new ArrayList<>(parcelCount);
+        List<ParcelUnit> createdUnits = new ArrayList<>(parcelCount);
+        List<Object[]> eventBatchArgs = new ArrayList<>(parcelCount * 2);
         long nextTrackingSeq = identifierCounterService.next(
                 IdentifierCounterService.IdentifierFamily.TRACKING,
                 Integer.valueOf(currentYear),
-                request.getParcels().size()
+                parcelCount
         );
+        String regRemarks = "Initial registration via " + request.getRegisteredVia();
+        String staffId = actingStaff != null ? actingStaff.getUserId() : null;
+        java.sql.Timestamp eventTimestamp = java.sql.Timestamp.valueOf(LocalDateTime.now());
 
         for (ParcelUnitRequest parcelReq : request.getParcels()) {
             String trackingId = String.format("TRK-%s-%06d", currentYear, nextTrackingSeq++);
@@ -293,28 +304,38 @@ public class ShipmentServiceImpl implements ShipmentService {
                     volumeCbm
             );
             unit.setCurrentStatus(ParcelStatus.QR_GENERATED);
-            parcelUnitRepository.save(unit);
+            createdUnits.add(unit);
 
-            // Audit log initial REGISTERED tracking scan event
-            TrackingEvent regEvent = new TrackingEvent(
-                    unit,
-                    ParcelStatus.REGISTERED,
-                    actingStaff,
-                    "Initial registration via " + request.getRegisteredVia()
-            );
-            trackingEventRepository.save(regEvent);
+            // Audit log initial REGISTERED and QR_GENERATED tracking scan events in one batch
+            eventBatchArgs.add(new Object[]{
+                    trackingId,
+                    ParcelStatus.REGISTERED.name(),
+                    null,
+                    staffId,
+                    regRemarks,
+                    eventTimestamp
+            });
+            eventBatchArgs.add(new Object[]{
+                    trackingId,
+                    ParcelStatus.QR_GENERATED.name(),
+                    null,
+                    staffId,
+                    "In-memory QR vector generation",
+                    eventTimestamp
+            });
+        }
 
-            // Audit log QR_GENERATED tracking scan event
-            TrackingEvent qrEvent = new TrackingEvent(
-                    unit,
-                    ParcelStatus.QR_GENERATED,
-                    actingStaff,
-                    "In-memory QR vector generation"
+        if (!createdUnits.isEmpty()) {
+            parcelUnitRepository.saveAllAndFlush(createdUnits);
+            jdbcTemplate.batchUpdate(
+                    "INSERT INTO tracking_event (tracking_id, status, vehicle_id, staff_id, remarks, event_timestamp) " +
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    eventBatchArgs
             );
-            trackingEventRepository.save(qrEvent);
         }
 
         // 5. Process Auto-Payment if Paid at Registration
+        List<Payment> createdPayments = new ArrayList<>();
         if (paidAtRegistration) {
             Payment payment = new Payment(
                     shipment,
@@ -324,11 +345,14 @@ public class ShipmentServiceImpl implements ShipmentService {
             );
             payment.setReferenceNo("PAID-AT-REGISTRATION");
             paymentRepository.save(payment);
+            createdPayments.add(payment);
         }
 
-        // 6. Broadcast real-time SSE event for new shipment
+        // 6. Broadcast real-time SSE event for new shipment using in-memory entities (avoids 4 extra SELECTs)
         try {
-            sseService.broadcastShipmentCreated(mapToSummaryResponse(shipment));
+            sseService.broadcastShipmentCreated(
+                    mapToSummaryResponse(shipment, createdUnits, createdPayments, Collections.emptyMap(), Collections.emptyMap(), null)
+            );
         } catch (Exception ignored) {}
 
         return new ShipmentResponse(

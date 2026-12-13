@@ -43,7 +43,7 @@ export const trackingScanApi = {
    * Submits an atomic batch scan for multiple parcels.
    */
   async submitBatchScan(payload) {
-    const { data } = await apiClient.post('/tracking-events/batch-scan', payload);
+    const { data } = await apiClient.post('/tracking-events/batch-scan', payload, { timeout: 45000 });
     return data;
   }
 };

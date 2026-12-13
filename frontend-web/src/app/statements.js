@@ -3,7 +3,7 @@ import Button from '../components/common/Button';
 import { TableRowSkeleton } from '../components/common/Skeleton';
 import { useCachedPreview } from '../services/api/useCachedPreview';
 import { CACHE_SLOTS, isResponseAcceptable } from '../services/api/responseCache.mjs';
-import { getSessionAuthContext } from '../services/api/client';
+import { getSessionAuthContext, getCurrentUser } from '../services/api/client';
 import CheckIcon from '../components/common/CheckIcon';
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, Platform } from 'react-native';
@@ -33,6 +33,7 @@ import {
 
 export default function StatementsScreen() {
   const router = useRouter();
+  const currentUser = getCurrentUser();
   const searchParams = useLocalSearchParams();
 
   const [savedSelection, updateSavedSelection] = useSavedPageState('statements_selection', {
@@ -654,7 +655,7 @@ export default function StatementsScreen() {
         ) : statementData ? (
           <StatementPaperCard
             data={statementData}
-            currentUser={{ name: 'Maria Santos', role: 'Administrator' }}
+            currentUser={currentUser}
             liveDeduction={isArchived ? undefined : Number(deductionAmount) || 0}
             liveDeductionNote={isArchived ? undefined : deductionNote}
             liveCollectedBy={isArchived ? undefined : collectedBy}

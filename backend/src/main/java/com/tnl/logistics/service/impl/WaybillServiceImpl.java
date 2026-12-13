@@ -209,7 +209,7 @@ public class WaybillServiceImpl implements WaybillService {
         String key = request.getIdempotencyKey().trim();
         if (key.length() > 100) throw new IllegalArgumentException("Idempotency key is too long");
         List<String> ids = normalizeIds(request.getTrackingIds());
-        if (parcelUnitRepository.findByShipment_ShipmentIdAndTrackingIdIn(request.getShipmentId(), ids).size() != ids.size()) {
+        if (parcelUnitRepository.countByShipment_ShipmentIdAndTrackingIdIn(request.getShipmentId(), ids) != ids.size()) {
             throw new IllegalArgumentException("Every parcel must belong to the requested shipment.");
         }
         List<ParcelUnit> lockedParcels = custodyLocks.lockParcels(ids);

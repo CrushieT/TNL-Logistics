@@ -1,6 +1,7 @@
 package com.tnl.logistics.config;
 
 import com.tnl.logistics.model.AppUser;
+import com.tnl.logistics.model.MobileDeviceBinding;
 import com.tnl.logistics.repository.AppUserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -16,6 +17,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 
@@ -85,7 +87,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            AppUser user = appUserRepository.findById(userId).orElse(null);
+            Long bindingId = JwtTokenProvider.getBindingId(token);
+            AppUser user = null;
+            MobileDeviceBinding preloadedBinding = null;
+            if (bindingId != null) {
+                List<Object[]> rows = appUserRepository.findUserWithDeviceBinding(userId, bindingId);
+                if (!rows.isEmpty()) {
+                    user = (AppUser) rows.get(0)[0];
+                    preloadedBinding = (MobileDeviceBinding) rows.get(0)[1];
+                }
+            } else {
+                user = appUserRepository.findById(userId).orElse(null);
+            }
             if (user == null || !Boolean.TRUE.equals(user.getActive())
                     || !Objects.equals(tokenVer, user.getTokenVersion())) {
                 auditSecurityMutationFailure(request, userId, user, "SESSION_REAUTH_REQUIRED");
@@ -118,9 +131,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         return;
                     }
                 } else {
-                    Long bindingId = JwtTokenProvider.getBindingId(token);
                     Long bindingVersion = JwtTokenProvider.getBindingVersion(token);
-                    var binding = bindingId == null ? null : mobileDeviceBindingRepository.findById(bindingId).orElse(null);
+                    var binding = bindingId == null ? null : preloadedBinding;
                     if (!"MOBILE".equals(purpose) || binding == null || !Boolean.TRUE.equals(binding.getActive())
                             || !Objects.equals(binding.getUserId(), userId)
                             || !Objects.equals(binding.getBindingVersion(), bindingVersion)) {

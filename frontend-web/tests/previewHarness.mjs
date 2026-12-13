@@ -109,6 +109,7 @@ export function mountScreen(name, api = {}, initialAuth = {}, onSubscribe) {
     default: { get: api.clientGet || (async () => ({ data: [] })) },
     get: api.clientGet || (async () => ({ data: [] })),
     getSessionAuthContext: () => ({ ...auth }),
+    getCurrentUser: () => ({ ...auth }),
     onSessionChanged: listener => {
       sessionListeners.add(listener);
       if (onSubscribe) auth = { ...auth, ...onSubscribe() };

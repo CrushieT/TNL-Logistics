@@ -35,6 +35,12 @@ public interface AppUserRepository extends JpaRepository<AppUser, String> {
             + "from AppUser user where user.userId = :userId")
     Optional<SseAuthorizationState> findSseAuthorizationState(@Param("userId") String userId);
 
+    @Transactional(readOnly = true)
+    @Query("select user, binding from AppUser user "
+            + "left join MobileDeviceBinding binding on binding.id = :bindingId "
+            + "where user.userId = :userId")
+    List<Object[]> findUserWithDeviceBinding(@Param("userId") String userId, @Param("bindingId") Long bindingId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select user from AppUser user where user.userId = :userId")
     Optional<AppUser> findByIdForUpdate(@Param("userId") String userId);

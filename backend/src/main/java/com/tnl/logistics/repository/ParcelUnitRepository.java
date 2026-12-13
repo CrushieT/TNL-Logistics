@@ -22,6 +22,13 @@ public interface ParcelUnitRepository extends JpaRepository<ParcelUnit, String> 
     @Query("SELECT p FROM ParcelUnit p WHERE p.trackingId = :trackingId")
     Optional<ParcelUnit> findByIdWithPessimisticLock(@Param("trackingId") String trackingId);
 
+    @Query("SELECT p FROM ParcelUnit p " +
+           "LEFT JOIN FETCH p.shipment " +
+           "LEFT JOIN FETCH p.currentVehicle " +
+           "LEFT JOIN FETCH p.waybill " +
+           "WHERE p.trackingId = :trackingId")
+    Optional<ParcelUnit> findByIdWithAssociations(@Param("trackingId") String trackingId);
+
     @Query("SELECT p.shipment.shipmentId FROM ParcelUnit p WHERE p.trackingId = :trackingId")
     Optional<String> findShipmentIdByTrackingId(@Param("trackingId") String trackingId);
 
@@ -30,6 +37,8 @@ public interface ParcelUnitRepository extends JpaRepository<ParcelUnit, String> 
     List<ParcelUnit> findByWaybill_WaybillIdOrderBySeqAsc(String waybillId);
 
     List<ParcelUnit> findByShipment_ShipmentIdAndTrackingIdIn(String shipmentId, Collection<String> trackingIds);
+
+    long countByShipment_ShipmentIdAndTrackingIdIn(String shipmentId, Collection<String> trackingIds);
 
     @Query("SELECT p FROM ParcelUnit p LEFT JOIN FETCH p.currentVehicle WHERE p.shipment.shipmentId IN :shipmentIds ORDER BY p.seq ASC")
     List<ParcelUnit> findByShipment_ShipmentIdInOrderBySeqAsc(@Param("shipmentIds") Collection<String> shipmentIds);

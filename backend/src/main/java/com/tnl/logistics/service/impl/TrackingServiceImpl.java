@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,19 +40,22 @@ public class TrackingServiceImpl implements TrackingService {
     private final SseService sseService;
     private final TrackingTransitionPolicy transitionPolicy;
     private final com.tnl.logistics.service.ParcelCustodyLocks custodyLocks;
+    private final JdbcTemplate jdbcTemplate;
 
     public TrackingServiceImpl(ParcelUnitRepository parcelUnitRepository,
                                TrackingEventRepository trackingEventRepository,
                                AppUserRepository appUserRepository,
                                SseService sseService,
                                TrackingTransitionPolicy transitionPolicy,
-                               com.tnl.logistics.service.ParcelCustodyLocks custodyLocks) {
+                               com.tnl.logistics.service.ParcelCustodyLocks custodyLocks,
+                               JdbcTemplate jdbcTemplate) {
         this.parcelUnitRepository = parcelUnitRepository;
         this.trackingEventRepository = trackingEventRepository;
         this.appUserRepository = appUserRepository;
         this.sseService = sseService;
         this.transitionPolicy = transitionPolicy;
         this.custodyLocks = custodyLocks;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     @Override
@@ -60,7 +64,7 @@ public class TrackingServiceImpl implements TrackingService {
         if (trackingId == null || trackingId.trim().isEmpty()) {
             throw new IllegalArgumentException("Tracking ID is required");
         }
-        ParcelUnit parcel = parcelUnitRepository.findById(trackingId.trim())
+        ParcelUnit parcel = parcelUnitRepository.findByIdWithAssociations(trackingId.trim())
                 .orElseThrow(() -> new IllegalArgumentException("Parcel unit not found: " + trackingId));
 
         ParcelStatus currentStatus = parcel.getCurrentStatus();
@@ -237,11 +241,20 @@ public class TrackingServiceImpl implements TrackingService {
 
         // Pre-validate all transitions before mutating entities
         boolean hasNewTransition = false;
+        Map<String, TrackingTransitionPolicy.Decision> decisionsById = new HashMap<>(normalizedIds.size());
+        Set<String> distinctShipmentIds = new LinkedHashSet<>();
         for (String id : normalizedIds) {
             ParcelUnit parcel = lockedParcels.get(id);
+            if (request.getTargetStatus() == ParcelStatus.COMPLETED && parcel.getWaybill() != null) {
+                throw new IllegalStateException("Assigned parcel can only be completed through its returned waybill");
+            }
             TrackingTransitionPolicy.Decision decision = transitionPolicy.decide(parcel.getCurrentStatus(), request.getTargetStatus(),
                     vehicleId(parcel.getCurrentVehicle()), normalizedVehicleId);
             requireOnlineDecision(decision, parcel, request.getTargetStatus(), normalizedVehicleId);
+            decisionsById.put(id, decision);
+            if (parcel.getShipment() != null) {
+                distinctShipmentIds.add(parcel.getShipment().getShipmentId());
+            }
             hasNewTransition |= decision.kind() == TrackingTransitionPolicy.DecisionKind.APPLY;
         }
 
@@ -251,23 +264,102 @@ public class TrackingServiceImpl implements TrackingService {
             resolvedVehicle = requireOnlineVehicle(normalizedVehicleId);
         }
 
+        // Pre-fetch all parcels for affected shipments in 1 query for O(1) rollup computation
+        Map<String, List<ParcelUnit>> parcelsByShipment = new HashMap<>();
+        if (!distinctShipmentIds.isEmpty()) {
+            for (ParcelUnit unit : parcelUnitRepository.findByShipment_ShipmentIdInOrderBySeqAsc(distinctShipmentIds)) {
+                String sid = unit.getShipment() != null ? unit.getShipment().getShipmentId() : null;
+                if (sid != null) {
+                    parcelsByShipment.computeIfAbsent(sid, k -> new ArrayList<>()).add(unit);
+                }
+            }
+        }
+
+        String finalRemarks = (request.getRemarks() != null && !request.getRemarks().trim().isEmpty())
+                ? request.getRemarks().trim()
+                : "Status scan updated to " + formatStatus(request.getTargetStatus());
+        LocalDateTime batchTimestamp = LocalDateTime.now();
+
+        List<ParcelUnit> modifiedParcels = new ArrayList<>();
+        List<Object[]> eventBatchArgs = new ArrayList<>();
+        Map<String, ParcelStatus> previousStatusById = new HashMap<>(normalizedIds.size());
+
+        // Mutate locked parcels in memory and collect batched audit events
+        for (String id : normalizedIds) {
+            ParcelUnit parcel = lockedParcels.get(id);
+            ParcelStatus previousStatus = parcel.getCurrentStatus();
+            previousStatusById.put(id, previousStatus);
+            TrackingTransitionPolicy.Decision decision = decisionsById.get(id);
+            if (decision.kind() != TrackingTransitionPolicy.DecisionKind.APPLY) {
+                continue;
+            }
+
+            Vehicle assignedVehicle = null;
+            if (request.getTargetStatus() == ParcelStatus.LOADED_ON_TRUCK) {
+                assignedVehicle = resolvedVehicle;
+                parcel.setCurrentVehicle(assignedVehicle);
+            } else if (request.getTargetStatus() == ParcelStatus.ARRIVED_AT_TNL
+                    || request.getTargetStatus() == ParcelStatus.LOADED_TO_HAULER) {
+                parcel.setCurrentVehicle(null);
+            }
+
+            parcel.setCurrentStatus(request.getTargetStatus());
+            modifiedParcels.add(parcel);
+            eventBatchArgs.add(new Object[]{
+                    parcel.getTrackingId(),
+                    request.getTargetStatus().name(),
+                    assignedVehicle != null ? assignedVehicle.getVehicleId() : null,
+                    actingStaff.getUserId(),
+                    finalRemarks,
+                    java.sql.Timestamp.valueOf(batchTimestamp)
+            });
+        }
+
+        if (!modifiedParcels.isEmpty()) {
+            parcelUnitRepository.saveAll(modifiedParcels);
+            jdbcTemplate.batchUpdate(
+                    "INSERT INTO tracking_event (tracking_id, status, vehicle_id, staff_id, remarks, event_timestamp) " +
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    eventBatchArgs
+            );
+        }
+
+        // Compute rollup once per distinct shipment from updated managed entities
+        Map<String, String> rollupByShipment = new HashMap<>(distinctShipmentIds.size());
+        for (String sid : distinctShipmentIds) {
+            rollupByShipment.put(sid, computeRollupFromParcels(parcelsByShipment.getOrDefault(sid, List.of())));
+        }
+
         List<TrackingScanResponse> responses = new ArrayList<>(normalizedIds.size());
         List<TrackingScanResponse> newlyTransitioned = new ArrayList<>();
 
-        // Process in original request order
         for (String id : normalizedIds) {
             ParcelUnit parcel = lockedParcels.get(id);
-            ScanTransitionResult result = processStatusScanInternal(
-                    parcel,
-                    request.getTargetStatus(),
-                    normalizedVehicleId,
-                    resolvedVehicle,
-                    request.getRemarks(),
-                    actingStaff
+            ParcelStatus previousStatus = previousStatusById.get(id);
+            boolean applied = decisionsById.get(id).kind() == TrackingTransitionPolicy.DecisionKind.APPLY;
+            Vehicle vehicleForResp = applied
+                    ? (request.getTargetStatus() == ParcelStatus.LOADED_ON_TRUCK ? resolvedVehicle : null)
+                    : parcel.getCurrentVehicle();
+            String sid = parcel.getShipment() != null ? parcel.getShipment().getShipmentId() : null;
+            String rollup = sid != null ? rollupByShipment.getOrDefault(sid, "0 / 0 Registered") : "0 / 0 Registered";
+
+            TrackingScanResponse response = new TrackingScanResponse(
+                    parcel.getTrackingId(),
+                    formatStatus(previousStatus),
+                    formatStatus(request.getTargetStatus()),
+                    previousStatus.name(),
+                    request.getTargetStatus().name(),
+                    applied,
+                    vehicleForResp != null ? vehicleForResp.getVehicleId() : null,
+                    vehicleForResp != null ? vehicleForResp.getPlateNumber() : null,
+                    batchTimestamp,
+                    actingStaff.getFullName(),
+                    sid,
+                    rollup
             );
-            responses.add(result.getResponse());
-            if (result.isTransitionApplied()) {
-                newlyTransitioned.add(result.getResponse());
+            responses.add(response);
+            if (applied) {
+                newlyTransitioned.add(response);
             }
         }
 
@@ -482,7 +574,11 @@ public class TrackingServiceImpl implements TrackingService {
     private String computeRollupForShipment(Shipment shipment) {
         if (shipment == null) return "0 / 0 Registered";
         List<ParcelUnit> parcels = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipment.getShipmentId());
-        if (parcels.isEmpty()) return "0 / 0 Registered";
+        return computeRollupFromParcels(parcels);
+    }
+
+    private String computeRollupFromParcels(List<ParcelUnit> parcels) {
+        if (parcels == null || parcels.isEmpty()) return "0 / 0 Registered";
 
         int total = parcels.size();
         long lostCount = parcels.stream().filter(ParcelUnit::isLost).count();
