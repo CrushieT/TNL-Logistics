@@ -50,8 +50,8 @@ class WaybillNotificationTest {
         when(locks.lockManifest(waybill.getWaybillId())).thenReturn(waybill);
         when(locks.lockManifestParcels(waybill.getWaybillId())).thenReturn(List.of(parcel));
         when(waybills.findById(waybill.getWaybillId())).thenReturn(Optional.of(waybill));
-        when(parcels.findByShipment_ShipmentIdAndTrackingIdIn(shipment.getShipmentId(), List.of(parcel.getTrackingId())))
-                .thenReturn(List.of(parcel));
+        when(parcels.countByShipment_ShipmentIdAndTrackingIdIn(shipment.getShipmentId(), List.of(parcel.getTrackingId())))
+                .thenReturn(1L);
         when(parcels.findByWaybill_WaybillIdOrderBySeqAsc(waybill.getWaybillId())).thenReturn(List.of(parcel));
         when(counters.next(IdentifierCounterService.IdentifierFamily.WAYBILL, LocalDate.now().getYear())).thenReturn(1L);
         var authorization = mock(AppUserRepository.SseAuthorizationState.class);
