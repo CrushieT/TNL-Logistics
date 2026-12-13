@@ -29,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -3133,6 +3134,54 @@ public class ShipmentIntegrationTest {
             setting.setVolumetricDivisor(originalDivisor);
             systemSettingRepository.saveAndFlush(setting);
             systemSettingService.refreshCachedSettings();
+        }
+    }
+
+    @Test
+    public void testMultiParcelRegistrationBatchesParcelsAndInitialTrackingEventsAccurately() throws Exception {
+        Client client = clientRepository.findById("CL-001").orElseThrow();
+        client.setRatePerKilo(new BigDecimal("40.00"));
+        clientRepository.saveAndFlush(client);
+
+        int count = 25;
+        List<ParcelUnitRequest> parcels = new ArrayList<>(count);
+        for (int i = 1; i <= count; i++) {
+            parcels.add(new ParcelUnitRequest(i, new BigDecimal("1.50"),
+                    new BigDecimal("20"), new BigDecimal("20"), new BigDecimal("20")));
+        }
+
+        ShipmentRegistrationRequest req = new ShipmentRegistrationRequest();
+        req.setClientId("CL-001");
+        req.setRecipientAddress("Batch Registration Ave");
+        req.setRecipientContact("09171234567");
+        req.setQuantity(count);
+        req.setChargeModel(ChargeModel.PER_KILO);
+        req.setOtherCharges(BigDecimal.ZERO);
+        req.setRegisteredVia(RegisteredVia.DESKTOP_OFFICE);
+        req.setExpectedRatePerKilo(new BigDecimal("40.00"));
+        req.setExpectedVolumetricDivisor(5000);
+        req.setParcels(parcels);
+
+        long eventsBefore = trackingEventRepository.count();
+        MvcResult result = mockMvc.perform(post("/api/v1/shipments")
+                        .header("Authorization", adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.trackingIds.length()").value(count))
+                .andReturn();
+
+        JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
+        String shipmentId = json.get("shipmentId").asText();
+        List<ParcelUnit> savedUnits = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+        assertEquals(count, savedUnits.size());
+        assertEquals(eventsBefore + (count * 2L), trackingEventRepository.count());
+        for (ParcelUnit unit : savedUnits) {
+            assertEquals(ParcelStatus.QR_GENERATED, unit.getCurrentStatus());
+            List<TrackingEvent> unitEvents = trackingEventRepository.findByParcelUnit_TrackingIdOrderByEventTimestampAsc(unit.getTrackingId());
+            assertEquals(2, unitEvents.size());
+            assertEquals(ParcelStatus.REGISTERED, unitEvents.get(0).getStatus());
+            assertEquals(ParcelStatus.QR_GENERATED, unitEvents.get(1).getStatus());
         }
     }
 

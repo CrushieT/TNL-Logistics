@@ -64,7 +64,7 @@ public class TrackingServiceImpl implements TrackingService {
         if (trackingId == null || trackingId.trim().isEmpty()) {
             throw new IllegalArgumentException("Tracking ID is required");
         }
-        ParcelUnit parcel = parcelUnitRepository.findById(trackingId.trim())
+        ParcelUnit parcel = parcelUnitRepository.findByIdWithAssociations(trackingId.trim())
                 .orElseThrow(() -> new IllegalArgumentException("Parcel unit not found: " + trackingId));
 
         ParcelStatus currentStatus = parcel.getCurrentStatus();
