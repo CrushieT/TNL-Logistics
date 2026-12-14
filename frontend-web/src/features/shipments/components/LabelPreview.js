@@ -52,7 +52,7 @@ export default function LabelPreview({
 
       <View style={styles.body}>
         <View style={styles.qrBox}>
-          <QRCodeGenerator value={trackingId} size={110} />
+          <QRCodeGenerator value={trackingId} size={136} />
         </View>
 
         <View style={styles.metaCol}>
@@ -156,8 +156,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   qrBox: {
-    width: 116,
-    height: 116,
+    width: 142,
+    height: 142,
     borderWidth: 1,
     borderColor: '#E5E7EB',
     padding: 3,

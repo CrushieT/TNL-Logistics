@@ -222,4 +222,5 @@ test('buildWaybillHtml toggles priced 4-column mode and unpriced 3-column mode',
   assert.doesNotMatch(unpricedHtml, /Total Amount:/);
   assert.doesNotMatch(unpricedHtml, /Rate:/);
   assert.doesNotMatch(unpricedHtml, /₱/);
+  assert.match(pricedHtml, /\.return-qr svg \{ width: 36mm; height: 36mm;/);
 });

@@ -241,14 +241,14 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
     }
     .body {
       display: flex;
-      gap: 20px;
+      gap: 16px;
       align-items: center;
       margin-bottom: 16px;
     }
     .qr-box {
       flex-shrink: 0;
-      width: 150px;
-      height: 150px;
+      width: 245px;
+      height: 245px;
       border: 1px solid #E5E7EB;
       padding: 4px;
       box-sizing: border-box;

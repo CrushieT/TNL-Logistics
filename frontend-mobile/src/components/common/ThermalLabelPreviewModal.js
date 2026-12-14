@@ -314,7 +314,7 @@ export function ThermalLabelPreviewModal({
               {/* Body: QR on left, metadata on right */}
               <View style={styles.labelBody}>
                 <View style={styles.qrContainer}>
-                  <QRCodeGenerator value={currentLabel.trackingId} size={110} />
+                  <QRCodeGenerator value={currentLabel.trackingId} size={136} />
                 </View>
 
                 <View style={styles.metaContainer}>

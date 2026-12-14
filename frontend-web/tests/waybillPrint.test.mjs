@@ -120,3 +120,13 @@ test('web printing resolves the rendered logo URI with a safe text-logo fallback
   assert.equal(getRenderedWaybillLogoUri(null), null);
 });
 
+test('web waybill print uses enlarged 36mm return confirmation QR', () => {
+  const html = buildWaybillPrintHtml({
+    waybillId: 'WYB-2026-0001',
+    shipmentId: 'SHP-2026-001',
+    recipientName: 'Consignee',
+    parcels: [{ trackingId: 'TRK-2026-000001', seq: 1, weightKg: 2.5 }],
+  });
+  assert.match(html, /\.return-qr svg \{ width: 36mm; height: 36mm;/);
+});
+

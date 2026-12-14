@@ -318,8 +318,8 @@ export function buildWaybillHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, brandi
     .meta-label { color: #555; }
     .meta-val { font-weight: bold; color: #111; }
     .meta-mono { font-family: monospace; font-size: 14px; font-weight: 900; color: #111; }
-    .return-qr { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.8mm; font-size: 8.5px; padding: 0 3mm; text-align: center; }
-    .return-qr svg { width: 20mm; height: 20mm; shape-rendering: crispEdges; }
+    .return-qr { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1mm; font-size: 9.5px; font-weight: 700; padding: 0 3mm; text-align: center; }
+    .return-qr svg { width: 36mm; height: 36mm; shape-rendering: crispEdges; }
     .delivery-col { flex: 1; min-width: 0; padding-left: 3mm; text-align: right; }
     .delivery-col small { font-size: 10px; font-weight: bold; letter-spacing: 0.8px; color: #666; display: block; margin-bottom: 1mm; text-align: right; }
     .delivery-col b { font-size: 14px; display: block; color: #111; text-align: right; }

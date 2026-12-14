@@ -76,8 +76,8 @@ export function buildEscPosCommands(labelData, branding = null) {
   append(ESC, 0x61, 0x01); // Center align
   // Set QR Model 2
   append(GS, 0x28, 0x6b, 0x04, 0x00, 0x31, 0x41, 0x32, 0x00);
-  // Set QR Module Size (Module size 6 for 2-inch/3-inch rolls)
-  append(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x06);
+  // Set QR Module Size (Module size 12 for maximum clarity on 58mm/80mm rolls)
+  append(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x43, 0x0c);
   // Set QR Error Correction Level M (0x31 = 49)
   append(GS, 0x28, 0x6b, 0x03, 0x00, 0x31, 0x45, 0x31);
   // Store QR Data
@@ -258,14 +258,14 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
     }
     .body {
       display: flex;
-      gap: 20px;
+      gap: 16px;
       align-items: center;
       margin-bottom: 16px;
     }
     .qr-box {
       flex-shrink: 0;
-      width: 150px;
-      height: 150px;
+      width: 245px;
+      height: 245px;
       border: 1px solid #E5E7EB;
       padding: 4px;
       box-sizing: border-box;

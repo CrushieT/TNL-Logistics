@@ -288,7 +288,7 @@ test('production web and mobile previews retain Notes values and omit price and 
       assert.ok(rendered.includes(label.shipmentId), path);
       for (const retained of [label.recipientName, label.contactNumber, label.address, label.route]) assert.ok(rendered.includes(retained), path);
       assert.doesNotMatch(rendered, /Contents:|Client:|Total:|Hidden Client|987654/);
-      assert.ok(nodes.some(node => node.type === qr && node.props.value === label.trackingId && node.props.size === 110));
+      assert.ok(nodes.some(node => node.type === qr && node.props.value === label.trackingId && node.props.size === 136));
     }
   }
 });
@@ -304,6 +304,8 @@ test('HTML Notes retain empty, long, and escaped descriptions in single and batc
       assert.ok(html.includes(label.shipmentId));
       assert.ok(html.includes('PKG 2 / 3'));
       assert.ok(html.includes('overflow-wrap: anywhere'));
+      assert.match(html, /width:\s*245px;/);
+      assert.match(html, /height:\s*245px;/);
       if (contents.startsWith('<')) {
         assert.ok(html.includes('&lt;script&gt;&quot;fragile&quot; &amp; safe&lt;/script&gt;'));
         assert.equal(html.includes(contents), false);
