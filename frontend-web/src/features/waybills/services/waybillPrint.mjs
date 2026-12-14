@@ -22,8 +22,8 @@ export function getRenderedWaybillLogoUri(documentRoot) {
 
 function buildWaybillQrMarkup(waybillId) {
   const payload = getWaybillQrPayload(waybillId);
-  const { path, totalSize } = generateQRSvgPath(generateQRMatrix(payload), 4);
-  return `<div class="return-qr"><small>RETURN CONFIRMATION QR</small><svg viewBox="0 0 ${totalSize} ${totalSize}" role="img" aria-label="${escapeHtml(payload)}"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg></div>`;
+  const { path, totalSize } = generateQRSvgPath(generateQRMatrix(payload), 2);
+  return `<div class="return-qr"><svg viewBox="0 0 ${totalSize} ${totalSize}" role="img" aria-label="${escapeHtml(payload)}"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg></div>`;
 }
 
 export const WAYBILL_ITEMS_PER_PAGE = 50;
@@ -325,8 +325,8 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
     .meta-label { color: #555; }
     .meta-val { font-weight: bold; color: #111; }
     .meta-mono { font-family: monospace; font-size: 14px; font-weight: 900; color: #111; }
-    .return-qr { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.8mm; font-size: 8.5px; padding: 0 3mm; text-align: center; }
-    .return-qr svg { width: 20mm; height: 20mm; shape-rendering: crispEdges; }
+    .return-qr { flex: 0 0 auto; display: flex; align-items: flex-start; justify-content: center; margin-top: -2.5mm; padding: 0 3mm; }
+    .return-qr svg { width: 32mm; height: 32mm; shape-rendering: crispEdges; }
     .delivery-col { flex: 1; min-width: 0; padding-left: 3mm; text-align: right; }
     .delivery-col small { font-size: 10px; font-weight: bold; letter-spacing: 0.8px; color: #666; display: block; margin-bottom: 1mm; text-align: right; }
     .delivery-col b { font-size: 14px; display: block; color: #111; text-align: right; }

@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, Modal, TouchableOpacity } from 'react-native';
-import QRCodeGenerator from '../../../components/common/QRCodeGenerator';
+import LabelPreview from './LabelPreview';
 import Button from '../../../components/common/Button';
 import StatusBadge from '../../../components/common/StatusBadge';
 import { colors, fonts, spacing, radius } from '../../../theme';
@@ -11,7 +11,11 @@ export default function SingleUnitQRModal({
   packageIndex = 1,
   packageCount = 1,
   recipientName = 'Recipient',
-  clientName = 'Client',
+  contactNumber = '',
+  address = '',
+  contents = '',
+  shipmentId = '',
+  route = '',
   status = 'Registered',
   labelStatus = 'Printed',
   onClose,
@@ -43,14 +47,19 @@ export default function SingleUnitQRModal({
             <StatusBadge value={labelStatus} kind="label" />
           </View>
 
-          {/* On-screen QR Card */}
-          <View style={styles.qrCard}>
-            <Text style={styles.qrBrand}>TNL LOGISTICS</Text>
-            <View style={styles.qrBox}>
-              <QRCodeGenerator value={trackingId} size={160} />
-            </View>
-            <Text style={styles.qrTracking}>{trackingId}</Text>
-            <Text style={styles.qrScanHint}>SCAN TO TRACK: ON-SCREEN READY</Text>
+          {/* On-screen QR Card aligned with XP-470B printable */}
+          <View style={styles.previewWrapper}>
+            <LabelPreview
+              trackingId={trackingId}
+              packageIndex={packageIndex}
+              packageCount={packageCount}
+              recipientName={recipientName}
+              contactNumber={contactNumber}
+              address={address}
+              contents={contents}
+              shipmentId={shipmentId}
+              route={route}
+            />
           </View>
 
           <Text style={styles.instruction}>
@@ -129,45 +138,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.lg,
   },
-  qrCard: {
-    backgroundColor: '#FAF9F6',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    padding: spacing.lg,
+  previewWrapper: {
     alignItems: 'center',
     marginBottom: spacing.md,
-  },
-  qrBrand: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    color: colors.ink,
-    marginBottom: spacing.md,
-  },
-  qrBox: {
-    backgroundColor: '#FFFFFF',
-    padding: 8,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 2,
-  },
-  qrTracking: {
-    fontFamily: fonts.mono,
-    fontSize: 15,
-    fontWeight: '800',
-    color: colors.ink,
-    marginTop: spacing.md,
-    letterSpacing: 0.3,
-  },
-  qrScanHint: {
-    fontFamily: fonts.mono,
-    fontSize: 9.5,
-    color: colors.inkFaint,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
-    marginTop: 2,
   },
   instruction: {
     fontFamily: fonts.sans,

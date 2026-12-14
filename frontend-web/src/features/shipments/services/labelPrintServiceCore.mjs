@@ -117,7 +117,7 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
 
   const cardsHtml = labels.map((label) => {
     const matrix = generateQRMatrix(label.trackingId);
-    const { path: svgPath, totalSize: svgSize } = generateQRSvgPath(matrix);
+    const { path: svgPath, totalSize: svgSize } = generateQRSvgPath(matrix, 0);
     const packageIndex = formatFiniteNumber(label.packageIndex, 'packageIndex', { maximumFractionDigits: 0 });
     const packageCount = formatFiniteNumber(label.packageCount, 'packageCount', { maximumFractionDigits: 0 });
     const trackingId = escapeHtml(label.trackingId);
@@ -146,9 +146,9 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
         </svg>
       </div>
       <div class="meta">
-        <div class="tracking-id">${trackingId}</div>
         <div class="recipient">${recipientName}</div>
-        ${contactNumber ? `<div class="contact">${contactNumber}</div>` : ''}
+        <div class="tracking-id">${trackingId}</div>
+        ${contactNumber ? `<div class="contact">Tel: ${contactNumber}</div>` : ''}
         ${address ? `<div class="address">${address}</div>` : ''}
         ${route ? `<div class="hub">${route}</div>` : ''}
       </div>
@@ -193,8 +193,8 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
     .label-card {
       width: 100%;
       max-width: 540px;
-      border: 3px solid #000000;
-      padding: 20px;
+      border: 2px solid #000000;
+      padding: 12px 16px;
       box-sizing: border-box;
       background: #FFFFFF;
       margin-bottom: 24px;
@@ -206,8 +206,8 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
       justify-content: space-between;
       align-items: center;
       border-bottom: 2px solid #000000;
-      padding-bottom: 8px;
-      margin-bottom: 12px;
+      padding-bottom: 6px;
+      margin-bottom: 8px;
     }
     .brand {
       display: flex;
@@ -241,16 +241,16 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
     }
     .body {
       display: flex;
-      gap: 20px;
+      gap: 18px;
       align-items: center;
-      margin-bottom: 16px;
+      margin-bottom: 10px;
     }
     .qr-box {
       flex-shrink: 0;
-      width: 150px;
-      height: 150px;
-      border: 1px solid #E5E7EB;
-      padding: 4px;
+      width: 196px;
+      height: 196px;
+      border: none;
+      padding: 0;
       box-sizing: border-box;
       background: #FFFFFF;
       display: flex;
@@ -265,18 +265,18 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
       min-width: 0;
       word-break: break-word;
     }
+    .recipient {
+      font-size: 18px;
+      font-weight: 900;
+      color: #000000;
+      line-height: 22px;
+    }
     .tracking-id {
       font-family: monospace;
-      font-size: 18px;
-      font-weight: 800;
-      color: #000000;
-      letter-spacing: 0.5px;
-    }
-    .recipient {
       font-size: 15px;
       font-weight: 800;
       color: #111111;
-      line-height: 19px;
+      letter-spacing: 0.4px;
     }
     .contact, .address, .hub {
       font-size: 12px;
@@ -290,10 +290,10 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
     }
     .footer {
       border-top: 2px dashed #000000;
-      padding-top: 12px;
+      padding-top: 8px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 4px;
     }
     .footer-row {
       display: flex;
@@ -316,7 +316,8 @@ export function buildLabelHtml(labelOrLabels, branding = null) {
     }
     @media print {
       body {
-        padding: 8px;
+        display: block;
+        padding: 2mm;
         background: transparent;
       }
       .label-card {

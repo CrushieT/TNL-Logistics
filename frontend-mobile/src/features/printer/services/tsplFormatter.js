@@ -10,6 +10,8 @@
  *   - When torn off, you hold the sticker sideways as a true wide landscape waybill!
  */
 
+import { generateQRMatrix, generateQRBitmapDataUri } from '../../../utils/qr.js';
+
 function cleanStr(val) {
   return String(val ?? '').replace(/["\r\n]/g, ' ').trim();
 }
@@ -95,12 +97,13 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
     // --- BODY: Right of QR (Recipient Name first for warehouse readability, then Tracking ID) ---
   ];
 
-  const recipientLines = wrapTextLines(recipientName, Math.floor((1111 - 440) / 24)).slice(0, 2);
+  const BODY_TEXT_Y = 480;
+  const recipientLines = wrapTextLines(recipientName, Math.floor((1111 - BODY_TEXT_Y) / 24)).slice(0, 2);
   recipientLines.forEach((text, lineIndex) => {
     texts.push({
       text,
       x: 595 - lineIndex * 38,
-      y: 440,
+      y: BODY_TEXT_Y,
       fonttype: '4',
       rotation: 90,
       xscal: 1,
@@ -114,7 +117,7 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
   texts.push({
     text: trackingId,
     x: 535 - recipientExtraOffset,
-    y: 440,
+    y: BODY_TEXT_Y,
     fonttype: '3',
     rotation: 90,
     xscal: 1,
@@ -123,23 +126,23 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
   });
 
   if (contactNumber) {
-    texts.push({ text: `Tel: ${contactNumber}`, x: 480 - recipientExtraOffset, y: 440, fonttype: '3', rotation: 90, xscal: 1, yscal: 1, bold: false });
+    texts.push({ text: `Tel: ${contactNumber}`, x: 480 - recipientExtraOffset, y: BODY_TEXT_Y, fonttype: '3', rotation: 90, xscal: 1, yscal: 1, bold: false });
   }
 
   let hubX = 430 - recipientExtraOffset;
   let activeAddressFont = null;
   if (address) {
     const addressFont = FOOTER_FONTS.find((font) => {
-      const lines = wrapTextLines(address, Math.floor((1111 - 440) / font.width));
+      const lines = wrapTextLines(address, Math.floor((1111 - BODY_TEXT_Y) / font.width));
       return (lines.length - 1) * font.lineHeight + font.height <= 76;
     });
     if (!addressFont) {
       throw new RangeError('Delivery address is too long to fit on this label. Use system printing for this shipment.');
     }
     activeAddressFont = addressFont;
-    const addressLines = wrapTextLines(address, Math.floor((1111 - 440) / addressFont.width));
+    const addressLines = wrapTextLines(address, Math.floor((1111 - BODY_TEXT_Y) / addressFont.width));
     addressLines.forEach((text, lineIndex) => {
-      texts.push({ text, x: 430 - recipientExtraOffset - lineIndex * addressFont.lineHeight, y: 440,
+      texts.push({ text, x: 430 - recipientExtraOffset - lineIndex * addressFont.lineHeight, y: BODY_TEXT_Y,
         fonttype: addressFont.type, rotation: 90, xscal: 1, yscal: 1, bold: false });
     });
     hubX = 430 - recipientExtraOffset - addressLines.length * addressFont.lineHeight - 12;
@@ -150,16 +153,16 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
       ? FOOTER_FONTS.slice(FOOTER_FONTS.indexOf(activeAddressFont))
       : FOOTER_FONTS;
     const routeFont = candidateRouteFonts.find((font) => {
-      const lines = wrapTextLines(route, Math.floor((1111 - 440) / font.width));
+      const lines = wrapTextLines(route, Math.floor((1111 - BODY_TEXT_Y) / font.width));
       return (lines.length - 1) * font.lineHeight + font.height <= 52;
     });
     if (!routeFont) {
       throw new RangeError('Route is too long to fit on this label. Use system printing for this shipment.');
     }
-    const routeLines = wrapTextLines(route, Math.floor((1111 - 440) / routeFont.width));
+    const routeLines = wrapTextLines(route, Math.floor((1111 - BODY_TEXT_Y) / routeFont.width));
     routeHeight = Math.max(routeFont.height, (routeLines.length - 1) * routeFont.lineHeight + routeFont.height);
     routeLines.forEach((text, lineIndex) => {
-      texts.push({ text, x: hubX - lineIndex * routeFont.lineHeight, y: 440,
+      texts.push({ text, x: hubX - lineIndex * routeFont.lineHeight, y: BODY_TEXT_Y,
         fonttype: routeFont.type, rotation: 90, xscal: 1, yscal: 1, bold: false });
     });
   }
@@ -203,6 +206,17 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
     throw new RangeError('Label footer is too long to fit on this label. Use system printing for this shipment.');
   }
 
+  const footerDividerX = Math.max(250, footerLayout.firstRowX + 28);
+  const qrMatrix = generateQRMatrix(trackingId, 'M');
+  const maxQrSide = Math.min(336, 625 - footerDividerX - 24, BODY_TEXT_Y - 69 - 48);
+  const qrScale = Math.max(8, Math.floor(maxQrSide / qrMatrix.length));
+  const qrSide = qrMatrix.length * qrScale;
+  const qrBitmapWidth = Math.floor(qrSide / 8) * 8;
+  const qrBmpDataUri = generateQRBitmapDataUri(qrMatrix, qrScale, 0);
+  const qrBase64 = qrBmpDataUri.replace(/^data:image\/bmp;base64,/, '');
+  const qrX = footerDividerX + Math.floor((625 - footerDividerX - qrBitmapWidth) / 2);
+  const qrY = 69 + Math.floor((BODY_TEXT_Y - 69 - qrBitmapWidth) / 2);
+
   return {
     width: widthMm,
     height: heightMm,
@@ -210,14 +224,13 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
     direction: 0,
     tear: 'ON',
     text: texts,
-    qrcode: [
+    image: [
       {
-        x: 555, // Shifted down from 585 to balance spacing between top header divider and bottom footer line
-        y: 110, // Centered horizontally between left border (y ~ 69) and recipient text (y = 440)
-        level: 'L',
-        width: 10, // Enlarged from 9 to 10 for prominent scan module size
-        rotation: 90,
-        code: trackingId,
+        x: qrX,
+        y: qrY,
+        width: qrBitmapWidth,
+        mode: 0,
+        image: qrBase64,
       },
     ],
     // Solid divider lines & outer border using TSPL REVERSE rectangles
@@ -233,7 +246,7 @@ export function buildTsplOptions(labelData, branding = null, options = {}) {
       { x: 625, y: 65, width: 4, height: 1070 },
 
       // End at the inside edge of the right border without reversing its pixels.
-      ...buildDashedDivider(Math.max(250, footerLayout.firstRowX + 28), 85, 1131),
+      ...buildDashedDivider(footerDividerX, 85, 1131),
     ],
   };
 }

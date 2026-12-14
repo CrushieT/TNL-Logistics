@@ -231,10 +231,42 @@ export function renderTsplToPng(tsplOptions) {
     }
   }
 
-  // 2. Draw QR codes
+  // 2. Draw bitmap images (e.g. enlarged QR bitmaps)
+  for (const img of tsplOptions?.image || []) {
+    if (!img.image) continue;
+    const raw = img.image.replace(/^data:image\/bmp;base64,/, '');
+    const bmp = Buffer.from(raw, 'base64');
+    if (bmp.length < 62 || bmp[0] !== 0x42 || bmp[1] !== 0x4d) continue;
+    const dataOffset = bmp.readUInt32LE(10);
+    const bmpWidth = bmp.readInt32LE(18);
+    const bmpHeight = Math.abs(bmp.readInt32LE(22));
+    const rowBytes = Math.ceil(bmpWidth / 32) * 4;
+    const drawSize = img.width || bmpWidth;
+    const startX = img.y;
+    const startY = imgHeight - (img.x + drawSize);
+
+    for (let dy = 0; dy < drawSize; dy += 1) {
+      const py = startY + dy;
+      if (py < 0 || py >= imgHeight) continue;
+      const srcY = Math.min(bmpHeight - 1, Math.floor((dy * bmpHeight) / drawSize));
+      const bmpRow = bmpHeight - 1 - srcY;
+      const rowStart = dataOffset + bmpRow * rowBytes;
+      for (let dx = 0; dx < drawSize; dx += 1) {
+        const px = startX + dx;
+        if (px < 0 || px >= imgWidth) continue;
+        const srcX = Math.min(bmpWidth - 1, Math.floor((dx * bmpWidth) / drawSize));
+        const isBlack = (bmp[rowStart + (srcX >> 3)] & (1 << (7 - (srcX & 7)))) !== 0;
+        if (isBlack) {
+          pixels[py * imgWidth + px] = 0;
+        }
+      }
+    }
+  }
+
+  // 3. Draw QR codes
   for (const qr of tsplOptions?.qrcode || []) {
     if (!qr.code) continue;
-    const matrix = generateQRMatrix(qr.code);
+    const matrix = generateQRMatrix(qr.code, qr.level || 'M');
     const moduleSize = qr.width || 10;
     const startX = qr.y;
     const startY = imgHeight - qr.x;

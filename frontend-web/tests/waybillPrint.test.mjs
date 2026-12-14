@@ -120,3 +120,14 @@ test('web printing resolves the rendered logo URI with a safe text-logo fallback
   assert.equal(getRenderedWaybillLogoUri(null), null);
 });
 
+test('web waybill print uses 32mm QR top-aligned with header text and omits caption', () => {
+  const html = buildWaybillPrintHtml({
+    waybillId: 'WYB-2026-0001',
+    shipmentId: 'SHP-2026-001',
+    recipientName: 'Consignee',
+    parcels: [{ trackingId: 'TRK-2026-000001', seq: 1, weightKg: 2.5 }],
+  });
+  assert.match(html, /\.return-qr svg \{ width: 32mm; height: 32mm;/);
+  assert.doesNotMatch(html, /RETURN CONFIRMATION QR/);
+});
+

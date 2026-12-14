@@ -232,8 +232,12 @@ public class WaybillServiceImpl implements WaybillService {
             if (!parcel.getShipment().getShipmentId().equals(shipment.getShipmentId())) {
                 throw new IllegalArgumentException("Parcel is not in shipment: " + trackingId);
             }
-            if (parcel.isLost() || parcel.getCurrentStatus() != ParcelStatus.LOADED_TO_HAULER || parcel.getWaybill() != null) {
-                throw new IllegalStateException("Parcel is not loaded and unassigned: " + trackingId);
+            ParcelStatus currentStatus = parcel.getCurrentStatus();
+            boolean isEligibleStatus = currentStatus == ParcelStatus.LOADED_ON_TRUCK
+                    || currentStatus == ParcelStatus.ARRIVED_AT_TNL
+                    || currentStatus == ParcelStatus.LOADED_TO_HAULER;
+            if (parcel.isLost() || !isEligibleStatus || parcel.getWaybill() != null) {
+                throw new IllegalStateException("Parcel is not eligible for waybill generation: " + trackingId);
             }
             parcels.add(parcel);
         }
@@ -248,11 +252,60 @@ public class WaybillServiceImpl implements WaybillService {
         waybill.setVehiclePlate(request.getVehiclePlate());
         waybill.setRemarks(request.getRemarks());
         waybillRepository.save(waybill);
-        for (ParcelUnit parcel : parcels) parcel.setWaybill(waybill);
+
+        LocalDateTime transitionTimestamp = LocalDateTime.now();
+        List<TrackingScanResponse> statusUpdates = new ArrayList<>();
+        for (ParcelUnit parcel : parcels) {
+            ParcelStatus previousStatus = parcel.getCurrentStatus();
+            if (previousStatus == ParcelStatus.LOADED_ON_TRUCK) {
+                parcel.setCurrentVehicle(null);
+                parcel.setCurrentStatus(ParcelStatus.ARRIVED_AT_TNL);
+                trackingEventRepository.saveAndFlush(new TrackingEvent(
+                        parcel, ParcelStatus.ARRIVED_AT_TNL, null, actor, "Waybill dispatch arrival in Daet"));
+            }
+            if (parcel.getCurrentStatus() == ParcelStatus.ARRIVED_AT_TNL) {
+                parcel.setCurrentVehicle(null);
+                parcel.setCurrentStatus(ParcelStatus.LOADED_TO_HAULER);
+                trackingEventRepository.saveAndFlush(new TrackingEvent(
+                        parcel, ParcelStatus.LOADED_TO_HAULER, null, actor, "Waybill dispatch loading batch"));
+            }
+            parcel.setWaybill(waybill);
+            if (previousStatus != ParcelStatus.LOADED_TO_HAULER) {
+                statusUpdates.add(new TrackingScanResponse(
+                        parcel.getTrackingId(),
+                        formatParcelStatus(previousStatus),
+                        "Loaded to Hauler",
+                        previousStatus.name(),
+                        ParcelStatus.LOADED_TO_HAULER.name(),
+                        true,
+                        null,
+                        null,
+                        transitionTimestamp,
+                        actor.getFullName(),
+                        shipment.getShipmentId(),
+                        null
+                ));
+            }
+        }
         parcelUnitRepository.saveAll(parcels);
         parcelUnitRepository.flush();
         sseService.broadcastEvent("WAYBILL_UPDATE", Map.of("shipmentId", shipment.getShipmentId(), "waybillId", waybill.getWaybillId()));
+        for (TrackingScanResponse statusUpdate : statusUpdates) {
+            sseService.broadcastTrackingScan(statusUpdate);
+        }
         return buildManifestResponse(shipment, waybill, parcels);
+    }
+
+    private String formatParcelStatus(ParcelStatus status) {
+        if (status == null) return "Registered";
+        return switch (status) {
+            case QR_GENERATED -> "QR Generated";
+            case LOADED_ON_TRUCK -> "Loaded on Truck";
+            case ARRIVED_AT_TNL -> "Arrived in Daet";
+            case LOADED_TO_HAULER -> "Loaded to Hauler";
+            case COMPLETED -> "Completed";
+            case REGISTERED -> "Registered";
+        };
     }
 
     @Override

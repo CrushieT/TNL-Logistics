@@ -33,9 +33,20 @@ function mount(screenKind = 'dispatch') {
   let online = true;
   const listeners = new Map();
   const haptics = [];
-  const calls = { lookups: [], batches: [], shipmentOptions: 0, navigation: [] };
+  const calls = { lookups: [], batches: [], generated: [], prints: [], navigation: [], shipmentOptions: 0 };
   let lookup = async (trackingId) => context(trackingId);
   let submit = async () => [];
+  let printImpl = async (payload) => { calls.prints.push(payload); };
+  let generateImpl = async (payload) => {
+    calls.generated.push(payload);
+    return {
+      waybillId: 'WYB-2026-0099',
+      shipmentId: payload.shipmentId,
+      status: 'GENERATED',
+      statusLabel: 'Generated',
+      parcels: payload.trackingIds.map((trackingId) => ({ trackingId })),
+    };
+  };
   let readWaybill = async (waybillId) => ({ waybillId, status: 'SENT_TO_HAULER', manifestRevision: 0, parcels: [] });
   let available = async () => Array.from({ length: 110 }, (_, index) => ({ trackingId: parcelId(index + 1) }));
   const changed = (previous, next) => !previous || !next || previous.some((value, index) => value !== next[index]);
@@ -90,6 +101,7 @@ function mount(screenKind = 'dispatch') {
     if (dependency === 'expo-camera') return { useCameraPermissions: () => [{ granted: true }, () => {}] };
     if (dependency.endsWith('netinfo')) return { useNetInfo: () => ({ isConnected: online, isInternetReachable: online }) };
     if (dependency === 'expo-crypto') return { randomUUID: () => 'request-key' };
+    if (dependency === 'expo-print') return { printAsync: (payload) => printImpl(payload) };
     if (dependency.endsWith('AuthContext')) return { useAuth: () => ({ user, isLoading: false }) };
     if (dependency.endsWith('trackingScanApi')) return { trackingScanApi: {
       submitSingleScan: async (payload) => ({ trackingId: payload.trackingId, transitionApplied: true, newStatusCode: payload.targetStatus }),
@@ -107,6 +119,7 @@ function mount(screenKind = 'dispatch') {
     if (dependency.endsWith('roleAccess.mjs')) return access;
     if (dependency.endsWith('waybillApi')) return {
       getWaybill: (waybillId) => readWaybill(waybillId),
+      generateWaybill: (payload) => generateImpl(payload),
       listShipmentOptions: async () => { calls.shipmentOptions += 1; return { content: [] }; },
       listWaybillOptions: async () => ({ content: [] }),
       listAvailableUnits: (shipmentId) => available(shipmentId),
@@ -127,6 +140,8 @@ function mount(screenKind = 'dispatch') {
   return {
     calls, render, haptics,
     setWaybill: (operation) => { readWaybill = operation; },
+    setGenerate: (operation) => { generateImpl = operation; },
+    setPrint: (operation) => { printImpl = operation; },
     setAvailable: (operation) => { available = operation; },
     async flush() { for (let index = 0; index < 12; index += 1) { await Promise.resolve(); render(); } },
     setLookup: (operation) => { lookup = operation; }, setSubmit: (operation) => { submit = operation; },
@@ -384,10 +399,83 @@ test('parcel lookup keeps the preview active and rejected status produces error 
   const camera = () => nodes(screen.render()).find((node) => node.props.onBarcodeScanned);
   const pending = camera().props.onBarcodeScanned({ data: parcelId(1) });
   assert.equal(camera().props.cameraActive, true, 'Lookup must not unmount the preview');
-  request.resolve(context(parcelId(1)));
+  request.resolve({ ...context(parcelId(1)), currentStatusCode: 'QR_GENERATED', nextStatusCode: 'LOADED_ON_TRUCK' });
   await pending; screen.render();
   assert.equal(camera().props.cameraActive, true);
   assert.deepEqual(screen.haptics, ['error']);
+});
+
+test('load and generate accepts mixed LOADED_ON_TRUCK and ARRIVED_AT_TNL parcels and generates atomically without separate batch scan', async () => {
+  const screen = mount(); screen.render(); await screen.flush();
+  screen.setAvailable(async () => [{ trackingId: parcelId(2) }]);
+  screen.setLookup(async (trackingId) => ({
+    ...context(trackingId),
+    shipmentId: 'SHP-MIXED',
+    currentStatusCode: trackingId === parcelId(1) ? 'LOADED_ON_TRUCK' : 'ARRIVED_AT_TNL',
+  }));
+  await scanLoading(screen, parcelId(1));
+  await scanLoading(screen, parcelId(2));
+  const rendered = text(screen.render());
+  assert.match(rendered, /SHP-MIXED/);
+  assert.match(rendered, /Queued:\s*2/);
+  assert.match(rendered, /In Hub:\s*1/);
+  assert.deepEqual(screen.haptics, ['success', 'success']);
+  button(screen, 'GENERATE WAYBILL (2 UNITS)').onPress(); screen.render();
+  await button(screen, 'CONFIRM & GENERATE').onPress(); await screen.flush();
+  assert.equal(screen.calls.batches.length, 0);
+  assert.equal(screen.calls.generated.length, 1);
+  assert.deepEqual(screen.calls.generated[0].trackingIds, [parcelId(1), parcelId(2)]);
+  assert.equal(screen.calls.generated[0].shipmentId, 'SHP-MIXED');
+});
+
+test('load and generate omits In Hub metric when zero hub units exist and guards leaving with queued units', async () => {
+  const screen = mount(); screen.render(); await screen.flush();
+  screen.setAvailable(async () => []);
+  screen.setLookup(async (trackingId) => ({ ...context(trackingId), shipmentId: 'SHP-TRUCK', currentStatusCode: 'LOADED_ON_TRUCK' }));
+  await scanLoading(screen, parcelId(1));
+  const rendered = text(screen.render());
+  assert.match(rendered, /Queued:\s*1/);
+  assert.doesNotMatch(rendered, /In Hub:/);
+  assert.doesNotMatch(rendered, /Hub Available:/);
+
+  // Back press prompts Discard Manifest Queue?
+  assert.equal(screen.navigate({ type: 'GO_BACK' }), true);
+  assert.match(text(screen.render()), /Discard Manifest Queue\?/);
+  button(screen, 'Keep manifest queue').onPress(); screen.render();
+  assert.equal(screen.calls.navigation.length, 0);
+
+  // Tab switch prompts Discard Manifest Queue? and Discard clears queue and switches
+  button(screen, 'ARRIVE IN DAET').onPress(); screen.render();
+  assert.match(text(screen.render()), /Discard Manifest Queue\?/);
+  button(screen, 'Discard manifest queue').onPress(); screen.render();
+  assert.match(text(screen.render()), /ARRIVAL QUEUE/);
+});
+
+test('load and generate retains queue and idempotency key on connection loss for safe retry', async () => {
+  const screen = mount(); screen.render(); await screen.flush();
+  screen.setAvailable(async () => []);
+  screen.setLookup(async (trackingId) => ({ ...context(trackingId), shipmentId: 'SHP-NET', currentStatusCode: 'LOADED_ON_TRUCK' }));
+  await scanLoading(screen, parcelId(1));
+
+  let attempts = 0;
+  const seenKeys = [];
+  screen.setGenerate(async (payload) => {
+    attempts += 1;
+    seenKeys.push(payload.idempotencyKey);
+    if (attempts === 1) throw new Error('Network Error');
+    screen.calls.generated.push(payload);
+    return { waybillId: 'WYB-2026-0100', shipmentId: payload.shipmentId, status: 'GENERATED', statusLabel: 'Generated', parcels: [{ trackingId: parcelId(1) }] };
+  });
+
+  button(screen, 'GENERATE WAYBILL (1 UNITS)').onPress(); screen.render();
+  await button(screen, 'CONFIRM & GENERATE').onPress(); await screen.flush();
+  assert.match(feedback(screen).message, /Connection lost\. Queue retained/);
+
+  button(screen, 'GENERATE WAYBILL (1 UNITS)').onPress(); screen.render();
+  await button(screen, 'CONFIRM & GENERATE').onPress(); await screen.flush();
+  assert.equal(screen.calls.generated.length, 1);
+  assert.equal(seenKeys.length, 2);
+  assert.equal(seenKeys[0], seenKeys[1]);
 });
 
 test('first accepted parcel scan produces success feedback', async () => {
@@ -500,4 +588,74 @@ test('returned scans open generated and completed waybills for review without un
     assert.equal(screen.calls.batches.length, 0);
     assert.deepEqual(screen.haptics, ['success']);
   }
+});
+
+test('generating a waybill collapses the camera, places print and send actions above units, and Scan Next re-expands camera', async () => {
+  const screen = mount(); screen.render(); await screen.flush();
+  screen.setAvailable(async () => []);
+  screen.setLookup(async (trackingId) => ({ ...context(trackingId), shipmentId: 'SHP-FOCUS', currentStatusCode: 'LOADED_ON_TRUCK' }));
+  await scanLoading(screen, parcelId(1));
+
+  button(screen, 'GENERATE WAYBILL (1 UNITS)').onPress(); screen.render();
+  await button(screen, 'CONFIRM & GENERATE').onPress(); await screen.flush();
+
+  const tree = screen.render();
+  const camera = nodes(tree).find((node) => node.props.onBarcodeScanned);
+  assert.equal(camera.props.cameraActive, false, 'Camera should collapse and pause while reviewing generated waybill');
+
+  const renderedText = text(tree);
+  assert.doesNotMatch(renderedText, /MANIFEST QUEUE/);
+  const printIndex = renderedText.indexOf('PRINT TWO A4 COPIES');
+  const markSentIndex = renderedText.indexOf('MARK PAPER & UNITS SENT TO DRIVER');
+  const unitsIndex = renderedText.indexOf('PERSISTED MANIFEST UNITS');
+  assert.ok(printIndex >= 0 && markSentIndex > printIndex && unitsIndex > markSentIndex,
+    'Print and Mark Sent actions must appear above Persisted Manifest Units');
+
+  button(screen, 'SCAN NEXT SHIPMENT').onPress(); screen.render();
+  const afterResetTree = screen.render();
+  assert.equal(nodes(afterResetTree).find((node) => node.props.onBarcodeScanned).props.cameraActive, true);
+  assert.match(text(afterResetTree), /SELECT ACTIVE SHIPMENT/);
+});
+
+test('returned waybill review keeps camera active for return QR scanning while showing completion action above units', async () => {
+  const screen = mount(); screen.render(); await screen.flush();
+  button(screen, 'RETURNED WAYBILL').onPress(); screen.render(); await screen.flush();
+  screen.setWaybill(async (waybillId) => ({
+    waybillId,
+    shipmentId: 'SHP-RET',
+    status: 'SENT_TO_HAULER',
+    manifestRevision: 0,
+    parcels: [{ trackingId: parcelId(1), seq: 1 }],
+  }));
+  await nodes(screen.render()).find((node) => node.props.onBarcodeScanned).props.onBarcodeScanned({ data: 'WAYBILL:WYB-2026-0001' });
+  const tree = screen.render();
+  assert.equal(nodes(tree).find((node) => node.props.onBarcodeScanned).props.cameraActive, true);
+  const renderedText = text(tree);
+  assert.ok(renderedText.indexOf('Confirm Return & Complete Waybill') < renderedText.indexOf('PERSISTED MANIFEST UNITS'));
+});
+
+test('confirming generation immediately opens print preview defaulting to With Price and honors No Price toggle in modal', async () => {
+  const screen = mount(); screen.render(); await screen.flush();
+  screen.setAvailable(async () => []);
+  screen.setLookup(async (trackingId) => ({ ...context(trackingId), shipmentId: 'SHP-PRN', currentStatusCode: 'LOADED_ON_TRUCK' }));
+  await scanLoading(screen, parcelId(1));
+
+  // Default: With Price without tapping the price toggle
+  button(screen, 'GENERATE WAYBILL (1 UNITS)').onPress(); screen.render();
+  assert.match(text(screen.render()), /Print preview will open immediately with item prices and total/);
+  await button(screen, 'CONFIRM & GENERATE').onPress(); await screen.flush();
+  assert.equal(screen.calls.prints.length, 1);
+  assert.match(screen.calls.prints[0].html, /Amount/i);
+
+  // Switch to next shipment, toggle No Price in modal, and verify auto-print omits prices
+  button(screen, 'SCAN NEXT SHIPMENT').onPress(); screen.render();
+  await scanLoading(screen, parcelId(2));
+  button(screen, 'GENERATE WAYBILL (1 UNITS)').onPress(); screen.render();
+  button(screen, 'No Price').onPress(); screen.render();
+  assert.match(text(screen.render()), /Print preview will open immediately without prices/);
+  screen.setPrint(async (payload) => { screen.calls.prints.push(payload); throw new Error('Printer cancelled'); });
+  await button(screen, 'CONFIRM & GENERATE').onPress(); await screen.flush();
+  assert.equal(screen.calls.prints.length, 2);
+  assert.doesNotMatch(screen.calls.prints[1].html, /th-amt/);
+  assert.match(feedback(screen).message, /generated\. Tap Print below when your printer is ready\./);
 });

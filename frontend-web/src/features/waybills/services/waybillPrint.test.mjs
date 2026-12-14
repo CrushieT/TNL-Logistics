@@ -187,7 +187,8 @@ test('escapes document data and retains the text logo fallback', () => {
   }, null);
   assert.match(html, /&lt;Recipient&gt;/);
   assert.match(html, /TC &amp; CT INTEGRATED LOGISTICS/);
-  assert.match(html, /RETURN CONFIRMATION QR/);
+  assert.match(html, /aria-label="WAYBILL:WYB-1"/);
+  assert.doesNotMatch(html, /RETURN CONFIRMATION QR/);
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /class="logo-fallback"/);
 });

@@ -770,13 +770,13 @@ test('buildTsplOptions generates landscape TSPL payload with border, divider lin
   assert.equal(tspl.height, 150);
   assert.equal(tspl.direction, 0);
 
-  // QR Code rotated 90, enlarged (width 10), and positioned with balanced margins
-  assert.equal(tspl.qrcode.length, 1);
-  assert.equal(tspl.qrcode[0].code, 'TRK-2026-000006');
-  assert.equal(tspl.qrcode[0].rotation, 90);
-  assert.equal(tspl.qrcode[0].x, 555, 'QR code should be shifted down to x=555 to prevent leaning toward top header');
-  assert.equal(tspl.qrcode[0].y, 110, 'QR code should be centered at y=110 between left border and text');
-  assert.equal(tspl.qrcode[0].width, 10, 'QR code module width should be 10 for prominent sizing');
+  // Enlarged 336x336 dot QR bitmap (42mm x 42mm) centered with ~4.75mm padding beside text at y=480
+  assert.equal(tspl.image.length, 1);
+  assert.equal(tspl.image[0].width, 336, 'QR bitmap width should be 336 dots (42mm)');
+  assert.equal(tspl.image[0].mode, 0, 'QR bitmap mode should be OVERWRITE (0)');
+  assert.ok(tspl.image[0].x >= 250 && tspl.image[0].x + tspl.image[0].width <= 625, 'QR bitmap must fit between footer and header dividers');
+  assert.ok(tspl.image[0].y >= 69 && tspl.image[0].y + tspl.image[0].width <= 450, 'QR bitmap must leave padding before recipient text at y=480');
+  assert.ok(!tspl.image[0].image.startsWith('data:'), 'Native TSPL image payload must be raw base64 without data URI prefix');
 
   // No T logo badge text
   const badgeTexts = tspl.text.filter((t) => t.text === 'T');
@@ -880,7 +880,7 @@ test('Bluetooth footer rejects text that cannot fit instead of silently truncati
 test('Bluetooth address keeps Manila together and uses the available width before the right border', () => {
   const address = 'Unit 402, Trade Tower, Binondo, Manila';
   const payload = buildTsplOptions({ address, destinationHub: 'TNL Labo C.N.' });
-  const addressLines = payload.text.filter((item) => item.y === 440 && item.x <= 430 && item.x >= 378);
+  const addressLines = payload.text.filter((item) => item.y === 480 && item.x <= 430 && item.x >= 378);
   assert.equal(addressLines.length, 1);
   assert.equal(addressLines[0].text, address);
   assert.ok(addressLines[0].y + address.length * 16 <= 1111);
@@ -889,7 +889,7 @@ test('Bluetooth address keeps Manila together and uses the available width befor
 test('Bluetooth address preserves longer text and wraps at word boundaries', () => {
   const address = 'Building 17, Warehouse District, Barangay San Antonio, Quezon City, Metro Manila, Philippines';
   const payload = buildTsplOptions({ address });
-  const addressLines = payload.text.filter((item) => item.y === 440 && item.x <= 430 && item.x >= 378);
+  const addressLines = payload.text.filter((item) => item.y === 480 && item.x <= 430 && item.x >= 378);
   assert.equal(addressLines.map((item) => item.text).join(' '), address);
   const widths = { '1': 8, '2': 12, '3': 16 };
   for (const line of addressLines) {
@@ -901,7 +901,7 @@ test('Bluetooth address preserves longer text and wraps at word boundaries', () 
 test('Bluetooth label fits registration text limits together without truncating address or contents', () => {
   const payload = buildTsplOptions({ address: 'A'.repeat(80), contents: 'D'.repeat(120),
     clientName: 'C'.repeat(150), route: 'R'.repeat(150), shipmentId: 'SHP-2026-014', totalAmount: 1249.85 });
-  const addressLines = payload.text.filter((item) => item.y === 440 && item.x <= 430 && item.x >= 378);
+  const addressLines = payload.text.filter((item) => item.y === 480 && item.x <= 430 && item.x >= 378);
   assert.equal(addressLines.map((item) => item.text).join(''), 'A'.repeat(80));
   const contentsStart = payload.text.findIndex((item) => item.text.startsWith('Notes:'));
   const shipmentStart = payload.text.findIndex((item) => item.text.startsWith('Shipment:'));
@@ -917,13 +917,13 @@ test('Bluetooth label fits registration text limits together without truncating 
 test('Bluetooth body uses the entered route without an added arrow or destination substitution', () => {
   for (const route of ['Quezon City to Cebu via Lucena', 'R'.repeat(150)]) {
     const payload = buildTsplOptions({ address: 'Test address', destinationHub: 'UNRELATED HUB', route });
-    const routeLines = payload.text.filter((item) => item.y === 440 && item.x < 430);
+    const routeLines = payload.text.filter((item) => item.y === 480 && item.x < 430);
     assert.equal(routeLines.map((item) => item.text).join('').replace(/\s/g, ''), route.replace(/\s/g, ''));
     assert.equal(payload.text.some((item) => item.text.startsWith('Route:')), false);
     assert.ok(payload.text.every((item) => !item.text.startsWith('->') && !item.text.includes('UNRELATED HUB')));
   }
   const withoutRoute = buildTsplOptions({ address: 'Test address', destinationHub: 'UNRELATED HUB' });
-  assert.equal(withoutRoute.text.some((item) => item.y === 440 && item.x < 430), false);
+  assert.equal(withoutRoute.text.some((item) => item.y === 480 && item.x < 430), false);
 });
 
 test('mobile HTML labels show the escaped entered route instead of a destination prefix', () => {
@@ -934,6 +934,8 @@ test('mobile HTML labels show the escaped entered route instead of a destination
   assert.ok(html.includes('<div class="hub">Quezon &lt;City&gt; to Cebu</div>'));
   assert.equal(html.split('Quezon &lt;City&gt; to Cebu').length - 1, 1, 'Route must appear only once');
   assert.equal(html.includes('UNRELATED HUB'), false);
+  assert.ok(html.indexOf('class="recipient"') < html.indexOf('class="tracking-id"'), 'Recipient name must precede tracking ID in HTML label');
+  assert.match(html, /border:\s*none;\s*padding:\s*0;/, 'HTML QR container should be borderless to match XP-470B thermal printable');
   assert.ok(html.indexOf('class="contents-field"') < html.indexOf('class="shipment-field"'));
   assert.equal(html.includes('class="client-field"'), false);
   assert.equal(html.includes('class="total-row"'), false);

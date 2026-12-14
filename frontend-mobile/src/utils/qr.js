@@ -1,7 +1,15 @@
 import { qrcodegen } from '../vendor/qrcodegen/qrcodegen.js';
 
-export function generateQRMatrix(text) {
-  const qrCode = qrcodegen.QrCode.encodeText(String(text ?? ''), qrcodegen.QrCode.Ecc.MEDIUM);
+const ECC_LEVEL_MAP = {
+  L: qrcodegen.QrCode.Ecc.LOW,
+  M: qrcodegen.QrCode.Ecc.MEDIUM,
+  Q: qrcodegen.QrCode.Ecc.QUARTILE,
+  H: qrcodegen.QrCode.Ecc.HIGH,
+};
+
+export function generateQRMatrix(text, eccLevel = 'M') {
+  const ecc = ECC_LEVEL_MAP[String(eccLevel || 'M').toUpperCase()] || qrcodegen.QrCode.Ecc.MEDIUM;
+  const qrCode = qrcodegen.QrCode.encodeText(String(text ?? ''), ecc);
   return Array.from({ length: qrCode.size }, (_, row) =>
     Array.from({ length: qrCode.size }, (_, column) => qrCode.getModule(column, row))
   );
