@@ -151,7 +151,8 @@ test('escapes manifest text and falls back to the brand name without a logo', ()
   }, null);
   assert.match(html, /&lt;Recipient&gt;/);
   assert.match(html, /TC &amp; CT INTEGRATED LOGISTICS/);
-  assert.match(html, /RETURN CONFIRMATION QR/);
+  assert.match(html, /aria-label="WAYBILL:WYB-1"/);
+  assert.doesNotMatch(html, /RETURN CONFIRMATION QR/);
   assert.doesNotMatch(html, /<img/);
   assert.match(html, /class="logo-fallback"/);
 });
@@ -222,5 +223,6 @@ test('buildWaybillHtml toggles priced 4-column mode and unpriced 3-column mode',
   assert.doesNotMatch(unpricedHtml, /Total Amount:/);
   assert.doesNotMatch(unpricedHtml, /Rate:/);
   assert.doesNotMatch(unpricedHtml, /₱/);
-  assert.match(pricedHtml, /\.return-qr svg \{ width: 36mm; height: 36mm;/);
+  assert.match(pricedHtml, /\.return-qr svg \{ width: 28mm; height: 28mm;/);
+  assert.doesNotMatch(pricedHtml, /RETURN CONFIRMATION QR/);
 });

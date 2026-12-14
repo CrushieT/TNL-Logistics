@@ -22,8 +22,8 @@ export function getRenderedWaybillLogoUri(documentRoot) {
 
 function buildWaybillQrMarkup(waybillId) {
   const payload = getWaybillQrPayload(waybillId);
-  const { path, totalSize } = generateQRSvgPath(generateQRMatrix(payload), 4);
-  return `<div class="return-qr"><small>RETURN CONFIRMATION QR</small><svg viewBox="0 0 ${totalSize} ${totalSize}" role="img" aria-label="${escapeHtml(payload)}"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg></div>`;
+  const { path, totalSize } = generateQRSvgPath(generateQRMatrix(payload), 2);
+  return `<div class="return-qr"><svg viewBox="0 0 ${totalSize} ${totalSize}" role="img" aria-label="${escapeHtml(payload)}"><rect width="100%" height="100%" fill="#fff"/><path d="${path}" fill="#000"/></svg></div>`;
 }
 
 export const WAYBILL_ITEMS_PER_PAGE = 50;
@@ -316,7 +316,7 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
     .company-name { font-size: 16px; font-weight: 900; letter-spacing: 0.8px; text-transform: uppercase; color: #111; }
     .company-subtext { font-size: 10px; color: #555; margin-top: 0.8mm; }
     .letterhead-divider { border-top: 1px solid #ddd; margin: 1.5mm 0; }
-    .meta-row { display: flex; justify-content: space-between; align-items: flex-start; padding-top: 1.5mm; margin-top: 1.5mm; }
+    .meta-row { display: flex; justify-content: space-between; align-items: center; padding-top: 1.5mm; margin-top: 1.5mm; }
     .meta-col { flex: 1; min-width: 0; padding-right: 3mm; text-align: left; }
     .meta-col h1 { margin: 0 0 1mm 0; font-size: 15px; font-weight: 900; letter-spacing: 0.5px; }
     .copy-label { display: inline-block; border: 1px solid #182b60; color: #182b60; padding: 0.8mm 1.8mm; margin-bottom: 1mm; font-size: 10.5px; font-weight: 700; line-height: 1; white-space: nowrap; }
@@ -325,8 +325,8 @@ export function buildWaybillPrintHtml(manifest, logoUri = WAYBILL_LOGO_BASE64, b
     .meta-label { color: #555; }
     .meta-val { font-weight: bold; color: #111; }
     .meta-mono { font-family: monospace; font-size: 14px; font-weight: 900; color: #111; }
-    .return-qr { flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 1mm; font-size: 9.5px; font-weight: 700; padding: 0 3mm; text-align: center; }
-    .return-qr svg { width: 36mm; height: 36mm; shape-rendering: crispEdges; }
+    .return-qr { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; padding: 0 3mm; }
+    .return-qr svg { width: 28mm; height: 28mm; shape-rendering: crispEdges; }
     .delivery-col { flex: 1; min-width: 0; padding-left: 3mm; text-align: right; }
     .delivery-col small { font-size: 10px; font-weight: bold; letter-spacing: 0.8px; color: #666; display: block; margin-bottom: 1mm; text-align: right; }
     .delivery-col b { font-size: 14px; display: block; color: #111; text-align: right; }
