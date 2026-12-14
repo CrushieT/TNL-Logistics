@@ -934,6 +934,8 @@ test('mobile HTML labels show the escaped entered route instead of a destination
   assert.ok(html.includes('<div class="hub">Quezon &lt;City&gt; to Cebu</div>'));
   assert.equal(html.split('Quezon &lt;City&gt; to Cebu').length - 1, 1, 'Route must appear only once');
   assert.equal(html.includes('UNRELATED HUB'), false);
+  assert.ok(html.indexOf('class="recipient"') < html.indexOf('class="tracking-id"'), 'Recipient name must precede tracking ID in HTML label');
+  assert.match(html, /border:\s*none;\s*padding:\s*0;/, 'HTML QR container should be borderless to match XP-470B thermal printable');
   assert.ok(html.indexOf('class="contents-field"') < html.indexOf('class="shipment-field"'));
   assert.equal(html.includes('class="client-field"'), false);
   assert.equal(html.includes('class="total-row"'), false);

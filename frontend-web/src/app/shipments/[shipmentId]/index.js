@@ -540,7 +540,11 @@ export default function ShipmentDetailScreen() {
           packageIndex={singleQRModalUnit.packageIndex}
           packageCount={singleQRModalUnit.packageCount}
           recipientName={shipment.recipientDetails?.fullName || shipment.recipient}
-          clientName={shipment.client}
+          contactNumber={shipment.recipientDetails?.contactNumber || ''}
+          address={shipment.recipientDetails?.address || ''}
+          contents={shipment.description || ''}
+          shipmentId={shipment.shipmentId}
+          route={shipment.route || ''}
           status={singleQRModalUnit.status}
           labelStatus={singleQRModalUnit.labelStatus}
           onClose={() => setSingleQRModalUnit(null)}

@@ -4,9 +4,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import AppShell from '../../../../components/layout/AppShell';
 import Card from '../../../../components/common/Card';
 import StatusBadge from '../../../../components/common/StatusBadge';
-import QRCodeGenerator from '../../../../components/common/QRCodeGenerator';
 import ExceptionAction from '../../../../components/common/ExceptionAction';
-import { getParcelUnit, getShipment, PrintLabelsModal, subscribeRealtimeEvents } from '../../../../features/shipments';
+import { getParcelUnit, getShipment, LabelPreview, PrintLabelsModal, subscribeRealtimeEvents } from '../../../../features/shipments';
 import { colors, fonts, spacing, radius, type } from '../../../../theme';
 
 const STATUS_FLOW = ['Registered', 'QR Generated', 'Loaded on Truck', 'Arrived in Daet', 'Loaded to Hauler'];
@@ -244,16 +243,18 @@ export default function ParcelUnitDetailScreen() {
 
         {/* Right Column: High-Contrast 2D QR Code & Label Printing Card */}
         <View style={[styles.sideCol, isStacked && styles.sideColStacked]}>
-          {/* QR Label Card */}
-          <View style={styles.qrCard}>
-            <Text style={styles.qrBrand}>TNL LOGISTICS</Text>
-            <View style={styles.qrBox}>
-              <QRCodeGenerator size={140} value={unit.trackingId} />
-            </View>
-            <Text style={styles.qrTracking}>{unit.trackingId}</Text>
-            <View style={styles.dashedDivider} />
-            <Text style={styles.qrScanHint}>SCAN TO TRACK</Text>
-          </View>
+          {/* QR Label Card aligned with XP-470B printable */}
+          <LabelPreview
+            trackingId={unit.trackingId}
+            packageIndex={unit.packageIndex}
+            packageCount={unit.packageCount}
+            recipientName={shipment?.recipientDetails?.fullName || unit.recipientName || 'Recipient'}
+            contactNumber={shipment?.recipientDetails?.contactNumber || ''}
+            address={shipment?.recipientDetails?.address || ''}
+            contents={shipment?.description || ''}
+            shipmentId={unit.shipmentId}
+            route={shipment?.route || unit.route || ''}
+          />
 
           {/* Action Buttons */}
           <Pressable
@@ -507,53 +508,12 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   sideCol: {
-    width: 280,
+    width: 360,
     gap: spacing.sm,
   },
   sideColStacked: {
     width: '100%',
     maxWidth: 380,
-  },
-  qrCard: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.sm,
-    padding: spacing.lg,
-    alignItems: 'center',
-  },
-  qrBrand: {
-    fontFamily: fonts.mono,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    color: colors.ink,
-    marginBottom: spacing.md,
-  },
-  qrBox: {
-    backgroundColor: '#FFFFFF',
-    padding: 6,
-  },
-  qrTracking: {
-    fontFamily: fonts.mono,
-    fontSize: 13,
-    fontWeight: '800',
-    color: colors.ink,
-    marginTop: spacing.md,
-  },
-  dashedDivider: {
-    width: 140,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    borderStyle: 'dashed',
-    marginVertical: spacing.xs + 2,
-  },
-  qrScanHint: {
-    fontFamily: fonts.mono,
-    fontSize: 9.5,
-    color: colors.inkFaint,
-    letterSpacing: 0.6,
-    textTransform: 'uppercase',
   },
   reprintBtn: {
     backgroundColor: colors.ink,

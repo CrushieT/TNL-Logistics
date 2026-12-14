@@ -314,7 +314,7 @@ export function ThermalLabelPreviewModal({
               {/* Body: QR on left, metadata on right */}
               <View style={styles.labelBody}>
                 <View style={styles.qrContainer}>
-                  <QRCodeGenerator value={currentLabel.trackingId} size={136} />
+                  <QRCodeGenerator value={currentLabel.trackingId} size={136} quietZone={0} />
                 </View>
 
                 <View style={styles.metaContainer}>
@@ -325,7 +325,7 @@ export function ThermalLabelPreviewModal({
                     {currentLabel.trackingId}
                   </Text>
                   {currentLabel.contactNumber ? (
-                    <Text style={styles.recipientContactText}>{currentLabel.contactNumber}</Text>
+                    <Text style={styles.recipientContactText}>Tel: {currentLabel.contactNumber}</Text>
                   ) : null}
                   {currentLabel.address ? (
                     <Text style={styles.recipientAddressText} numberOfLines={2}>
@@ -636,13 +636,10 @@ const styles = StyleSheet.create({
   },
   labelBody: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 14,
     alignItems: 'center',
   },
   qrContainer: {
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    padding: 3,
     backgroundColor: '#FFFFFF',
   },
   metaContainer: {

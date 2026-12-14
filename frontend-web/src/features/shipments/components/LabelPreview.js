@@ -52,15 +52,15 @@ export default function LabelPreview({
 
       <View style={styles.body}>
         <View style={styles.qrBox}>
-          <QRCodeGenerator value={trackingId} size={136} />
+          <QRCodeGenerator value={trackingId} size={136} quietZone={0} />
         </View>
 
         <View style={styles.metaCol}>
-          <Text style={styles.trackingIdText}>{trackingId}</Text>
-          <Text style={styles.recipientNameText} numberOfLines={1}>
+          <Text style={styles.recipientNameText} numberOfLines={2}>
             {recipientName}
           </Text>
-          {contactNumber ? <Text style={styles.recipientSubText}>{contactNumber}</Text> : null}
+          <Text style={styles.trackingIdText}>{trackingId}</Text>
+          {contactNumber ? <Text style={styles.recipientSubText}>Tel: {contactNumber}</Text> : null}
           <Text style={styles.recipientAddressText} numberOfLines={2}>
             {address}
           </Text>
@@ -151,16 +151,13 @@ const styles = StyleSheet.create({
   },
   body: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 14,
     alignItems: 'center',
     marginBottom: 10,
   },
   qrBox: {
-    width: 142,
-    height: 142,
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    padding: 3,
+    width: 136,
+    height: 136,
     backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
@@ -170,17 +167,17 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  trackingIdText: {
-    fontFamily: fonts.mono,
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#000000',
-    marginBottom: 2,
-  },
   recipientNameText: {
     fontFamily: fonts.sans,
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '800',
+    color: '#000000',
+    lineHeight: 18,
+  },
+  trackingIdText: {
+    fontFamily: fonts.mono,
+    fontSize: 12.5,
+    fontWeight: '700',
     color: '#111111',
   },
   recipientSubText: {

@@ -45,6 +45,6 @@ test('ESC/POS and mobile HTML labels use enlarged QR dimensions', () => {
   assert.equal(found, true, 'ESC/POS commands must set QR module size to 12');
 
   const html = buildLabelHtml(SAMPLE_LABEL, 'TNL LOGISTICS');
-  assert.match(html, /width:\s*245px;/);
-  assert.match(html, /height:\s*245px;/);
+  assert.match(html, /width:\s*196px;/);
+  assert.match(html, /height:\s*196px;/);
 });

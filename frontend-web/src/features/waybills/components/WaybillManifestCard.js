@@ -158,8 +158,7 @@ export default function WaybillManifestCard({ manifest, selectedHauler, companyB
                   accessibilityRole="image"
                   accessibilityLabel={returnQrPayload}
                 >
-                  <Text style={styles.returnQrLabel}>RETURN CONFIRMATION QR</Text>
-                  <QRCodeGenerator value={returnQrPayload} size={88} quietZone={4} />
+                  <QRCodeGenerator value={returnQrPayload} size={112} quietZone={2} />
                 </View>
               ) : null}
 
@@ -471,15 +470,9 @@ const styles = StyleSheet.create({
   },
   returnQrCol: {
     alignItems: 'center',
-    gap: 4,
-    minWidth: 100,
-  },
-  returnQrLabel: {
-    fontFamily: fonts.mono,
-    fontSize: 9.5,
-    fontWeight: '700',
-    color: colors.ink,
-    letterSpacing: 0.5,
+    justifyContent: 'flex-start',
+    marginTop: -6,
+    paddingHorizontal: 12,
   },
   solidDivider: {
     borderTopWidth: 1.5,
