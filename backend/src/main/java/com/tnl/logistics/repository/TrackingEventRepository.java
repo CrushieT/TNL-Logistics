@@ -19,7 +19,8 @@ import java.util.List;
 @Repository
 public interface TrackingEventRepository extends JpaRepository<TrackingEvent, Long>, PersonalTrackingEventRepository, AdminTrackingEventRepository {
 
-    List<TrackingEvent> findByParcelUnit_TrackingIdOrderByEventTimestampAsc(String trackingId);
+    @Query("SELECT e FROM TrackingEvent e WHERE e.parcelUnit.trackingId = :trackingId ORDER BY e.eventTimestamp ASC, e.eventId ASC")
+    List<TrackingEvent> findByParcelUnit_TrackingIdOrderByEventTimestampAsc(@Param("trackingId") String trackingId);
 
     boolean existsByParcelUnit_Shipment_ShipmentIdAndStatusNotIn(String shipmentId, Collection<ParcelStatus> allowedStatuses);
 
@@ -61,7 +62,7 @@ public interface TrackingEventRepository extends JpaRepository<TrackingEvent, Lo
            "JOIN FETCH e.parcelUnit pu " +
            "JOIN FETCH pu.shipment s " +
            "LEFT JOIN FETCH e.staff u " +
-           "ORDER BY e.eventTimestamp DESC")
+           "ORDER BY e.eventTimestamp DESC, e.eventId DESC")
     List<TrackingEvent> findRecentEvents(Pageable pageable);
 
     @Query(value = """

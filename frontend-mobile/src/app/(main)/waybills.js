@@ -99,9 +99,11 @@ export default function DispatchWaybillsScreen() {
   const [arrivalInput, setArrivalInput] = useState('');
   const [arrivalLookups, setArrivalLookups] = useState(0);
   const [pendingArrivalLeave, setPendingArrivalLeave] = useState(null);
+  const [pendingLoadLeave, setPendingLoadLeave] = useState(null);
   const [pendingShipmentSwitch, setPendingShipmentSwitch] = useState(null);
   const loadRequestRef = useRef(null);
   const arrivalQueueRef = useRef([]);
+  const batchQueueRef = useRef([]);
   const arrivalPendingRef = useRef(new Set());
   const arrivalVersionRef = useRef(0);
   const arrivalSubmittingRef = useRef(false);
@@ -133,6 +135,7 @@ export default function DispatchWaybillsScreen() {
   const [availableUnits, setAvailableUnits] = useState([]);
   const [shipmentWaybills, setShipmentWaybills] = useState([]);
   const [batchQueue, setBatchQueue] = useState([]);
+  batchQueueRef.current = batchQueue;
   const [manualTrackingInput, setManualTrackingInput] = useState('');
 
   // Waybill and return confirmation state
@@ -205,6 +208,7 @@ export default function DispatchWaybillsScreen() {
   const generationLockRef = useRef(false);
   const returnContextVersionRef = useRef(0);
   const cameraHeightIndexRef = useRef(DEFAULT_CAMERA_HEIGHT_INDEX);
+  const panelScrollRef = useRef(null);
   const cameraDragStartHeightRef = useRef(CAMERA_HEIGHTS[DEFAULT_CAMERA_HEIGHT_INDEX]);
   const animatedCameraHeight = useRef(
     new Animated.Value(CAMERA_HEIGHTS[DEFAULT_CAMERA_HEIGHT_INDEX])
@@ -382,6 +386,7 @@ export default function DispatchWaybillsScreen() {
     setArrivalInput('');
     setArrivalLookups(0);
     setPendingArrivalLeave(null);
+    setPendingLoadLeave(null);
     setPendingShipmentSwitch(null);
     setNotice('');
     setError('');
@@ -393,9 +398,15 @@ export default function DispatchWaybillsScreen() {
   }, [arrivalOwner]);
 
   useEffect(() => navigation.addListener('beforeRemove', (event) => {
-    if (mode !== 'arrival' || arrivalQueueRef.current.length === 0) return;
-    event.preventDefault();
-    if (!arrivalSubmittingRef.current) setPendingArrivalLeave({ action: event.data.action });
+    if (mode === 'arrival' && arrivalQueueRef.current.length > 0) {
+      event.preventDefault();
+      if (!arrivalSubmittingRef.current) setPendingArrivalLeave({ action: event.data.action });
+      return;
+    }
+    if (mode === 'load' && batchQueueRef.current.length > 0) {
+      event.preventDefault();
+      if (!generationLockRef.current) setPendingLoadLeave({ action: event.data.action });
+    }
   }), [mode, navigation]);
 
   const loadRecentShipmentOptions = useCallback(async () => {
@@ -667,8 +678,14 @@ export default function DispatchWaybillsScreen() {
 
   const getManifestCandidateError = (context, units) => {
     if (context.lost) return context.scanBlockedReason || 'Parcel is lost. Admin must mark it found before scanning.';
+    if (context.currentStatusCode === 'LOADED_ON_TRUCK') {
+      if (context.canScan === false) {
+        return context.scanBlockedReason || `${context.trackingId} cannot be scanned.`;
+      }
+      return null;
+    }
     if (!['ARRIVED_AT_TNL', 'LOADED_TO_HAULER'].includes(context.currentStatusCode)) {
-      return `${context.trackingId} must be arrived in Daet.`;
+      return `${context.trackingId} must be loaded on truck or arrived in Daet.`;
     }
     if (!units.some((unit) => unit.trackingId === context.trackingId)) return `${context.trackingId} is not available for this manifest.`;
     return null;
@@ -689,6 +706,7 @@ export default function DispatchWaybillsScreen() {
     setShipmentWaybills(Array.isArray(records) ? records : []);
     setBatchQueue(context && !candidateError ? [context.trackingId] : []);
     setShowGenerationConfirmation(false);
+    setShowPricesOnWaybill(true);
     setManifest(null);
     setConfirmedWaybillId(null);
     setGenerationKey(Crypto.randomUUID());
@@ -757,12 +775,49 @@ export default function DispatchWaybillsScreen() {
     setConfirmedWaybillId(null);
     setError('');
     setNotice('');
+    if (cameraHeightIndexRef.current === 0) {
+      animateCameraToIndex(DEFAULT_CAMERA_HEIGHT_INDEX);
+    }
+  };
+
+  const handleScanNextShipment = () => {
+    arrivalVersionRef.current += 1;
+    loadRequestRef.current = null;
+    returnContextVersionRef.current += 1;
+    if (printCooldownTimerRef.current) {
+      clearTimeout(printCooldownTimerRef.current);
+      printCooldownTimerRef.current = null;
+    }
+    isPrintingManifestRef.current = false;
+    setManifest(null);
+    setConfirmedWaybillId(null);
+    setConfirmedManifestRevision(null);
+    setWaybillInput('');
+    setShipmentId('');
+    setSelectedShipment(null);
+    setShipmentIdInput('');
+    setAvailableUnits([]);
+    setShipmentWaybills([]);
+    batchQueueRef.current = [];
+    setBatchQueue([]);
+    setShowGenerationConfirmation(false);
+    setShowPricesOnWaybill(true);
+    setPendingShipmentSwitch(null);
+    setPendingLoadLeave(null);
+    setError('');
+    setNotice('');
+    animateCameraToIndex(DEFAULT_CAMERA_HEIGHT_INDEX);
+    panelScrollRef.current?.scrollTo?.({ y: 0, animated: true });
   };
 
   const handleModeChange = (nextMode) => {
     if (nextMode === mode || (busy && !loadRequestRef.current) || arrivalSubmittingRef.current) return;
     if (mode === 'arrival' && arrivalQueueRef.current.length > 0) {
       setPendingArrivalLeave({ mode: nextMode });
+      return;
+    }
+    if (mode === 'load' && batchQueueRef.current.length > 0) {
+      setPendingLoadLeave({ mode: nextMode });
       return;
     }
     arrivalVersionRef.current += 1;
@@ -788,9 +843,13 @@ export default function DispatchWaybillsScreen() {
     setMode(nextMode);
     setNotice('');
     setShowGenerationConfirmation(false);
+    setShowPricesOnWaybill(true);
     setManifest(null);
     setConfirmedWaybillId(null);
     setError('');
+    if (cameraHeightIndexRef.current === 0) {
+      animateCameraToIndex(DEFAULT_CAMERA_HEIGHT_INDEX);
+    }
     if (nextMode === 'load' && shipmentId) refreshShipmentData(shipmentId);
     if (nextMode === 'return') {
       setWaybillInput('');
@@ -805,6 +864,20 @@ export default function DispatchWaybillsScreen() {
     if (destination?.action) {
       arrivalVersionRef.current += 1;
     loadRequestRef.current = null;
+      navigation.dispatch(destination.action);
+    } else if (destination?.mode) {
+      handleModeChange(destination.mode);
+    }
+  };
+
+  const discardLoadQueue = () => {
+    const destination = pendingLoadLeave;
+    batchQueueRef.current = [];
+    setBatchQueue([]);
+    setPendingLoadLeave(null);
+    if (destination?.action) {
+      arrivalVersionRef.current += 1;
+      loadRequestRef.current = null;
       navigation.dispatch(destination.action);
     } else if (destination?.mode) {
       handleModeChange(destination.mode);
@@ -945,7 +1018,7 @@ export default function DispatchWaybillsScreen() {
   // Barcode scanned event from camera
   const handleBarcodeScanned = async (event) => {
     const rawValue = event?.data;
-    if (!rawValue || scanLockRef.current || !isOnline || busy) return;
+    if (!rawValue || scanLockRef.current || !isOnline || busy || pendingLoadLeave) return;
     scanLockRef.current = true;
 
     try {
@@ -1081,7 +1154,7 @@ export default function DispatchWaybillsScreen() {
   // Submit manual tracking ID entry
   const handleManualTrackingSubmit = () => {
     const input = manualTrackingInput.trim().toUpperCase();
-    if (!input) return;
+    if (!input || pendingLoadLeave) return;
     setManualTrackingInput('');
     processQueueScan(input);
   };
@@ -1109,7 +1182,7 @@ export default function DispatchWaybillsScreen() {
     safeHaptics.selection();
   };
 
-  // Submit Rapid Batch Queue: Loads un-loaded units and generates the waybill atomically
+  // Submit Rapid Batch Queue: Atomically arrives/loads queued units and generates the waybill
   const handleGenerateWaybill = async () => {
     if (!shipmentId || batchQueue.length === 0 || !isOnline || busy || generationLockRef.current) return;
     generationLockRef.current = true;
@@ -1118,14 +1191,6 @@ export default function DispatchWaybillsScreen() {
     setError('');
     setNotice('');
     try {
-      // 1. Submit batch scan to ensure all queued units transition to LOADED_TO_HAULER
-      await trackingScanApi.submitBatchScan({
-        trackingIds: batchQueue,
-        targetStatus: 'LOADED_TO_HAULER',
-        remarks: 'Waybill dispatch loading batch'
-      });
-
-      // 2. Atomically generate the waybill with this manifest
       const record = await generateWaybill({
         shipmentId,
         trackingIds: batchQueue,
@@ -1135,15 +1200,45 @@ export default function DispatchWaybillsScreen() {
       safeHaptics.success();
       setManifest(record);
       setWaybillInput(record.waybillId);
+      batchQueueRef.current = [];
       setBatchQueue([]);
       setGenerationKey(Crypto.randomUUID());
       setNotice(`${record.waybillId} generated successfully with ${record.parcels?.length || 0} units!`);
+      animateCameraToIndex(0);
+      panelScrollRef.current?.scrollTo?.({ y: 0, animated: true });
 
       // Refresh remaining unassigned units and history
       await refreshShipmentData(shipmentId);
+
+      // Immediately open A4 waybill print preview using the selected price setting
+      if (!isPrintingManifestRef.current && typeof Print?.printAsync === 'function') {
+        isPrintingManifestRef.current = true;
+        try {
+          await Print.printAsync({
+            html: buildWaybillHtml(record, WAYBILL_LOGO_BASE64, null, WAYBILL_PRINT_COPY_COUNT, {
+              showPrices: showPricesOnWaybill
+            }),
+            width: 595,
+            height: 842
+          });
+          setNotice(`${record.waybillId} generated. Print preview opened — hand paper copies and units to the driver.`);
+        } catch (printErr) {
+          console.warn('[WaybillPrint] Auto Print.printAsync failed:', printErr);
+          setNotice(`${record.waybillId} generated. Tap Print below when your printer is ready.`);
+        } finally {
+          printCooldownTimerRef.current = setTimeout(() => {
+            isPrintingManifestRef.current = false;
+            printCooldownTimerRef.current = null;
+          }, 1500);
+        }
+      }
     } catch (err) {
       safeHaptics.error();
-      setError(err?.response?.data?.message || err?.message || 'Failed to generate waybill.');
+      if (!err?.response) {
+        setError('Connection lost. Queue retained — tap Generate Waybill again when signal returns.');
+      } else {
+        setError(err?.response?.data?.message || err?.message || 'Failed to generate waybill.');
+      }
     } finally {
       generationLockRef.current = false;
       setBusy(false);
@@ -1356,6 +1451,39 @@ export default function DispatchWaybillsScreen() {
           </View>
         </View>
       </Modal>
+      <Modal
+        visible={Boolean(pendingLoadLeave)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setPendingLoadLeave(null)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.generationReviewCard}>
+            <View style={styles.generationReviewHeader}>
+              <View style={[styles.generationReviewIcon, { backgroundColor: colors.warningSoft }]}>
+                <Icon source="alert-outline" size={24} color={colors.warning} />
+              </View>
+              <View style={styles.generationReviewTitleGroup}>
+                <Text style={styles.generationReviewTitle}>Discard Manifest Queue?</Text>
+                <Text style={styles.generationReviewSubtitle}>
+                  Leaving will discard {batchQueue.length} queued unit(s) without generating a waybill.
+                </Text>
+              </View>
+            </View>
+            <View style={styles.switchModalActions}>
+              <TouchableOpacity style={styles.secondaryButton} onPress={() => setPendingLoadLeave(null)}>
+                <Text style={styles.secondaryButtonText}>Keep manifest queue</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.primaryButton, { backgroundColor: colors.danger }]}
+                onPress={discardLoadQueue}
+              >
+                <Text style={styles.primaryButtonText}>Discard manifest queue</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
@@ -1476,6 +1604,7 @@ export default function DispatchWaybillsScreen() {
           </View>
 
           <ScrollView
+            ref={panelScrollRef}
             style={styles.panelScrollView}
             contentContainerStyle={styles.panelContent}
             keyboardShouldPersistTaps="handled"
@@ -1594,6 +1723,7 @@ export default function DispatchWaybillsScreen() {
                 </Text>
               </View>
             ) : mode === 'load' ? (
+              !manifest ? (
               <>
                 {/* 1. Shipment Selector */}
                 {!shipmentId ? (
@@ -1753,8 +1883,13 @@ export default function DispatchWaybillsScreen() {
                     )}
                     <View style={styles.shipmentMetricsRow}>
                       <Text style={styles.metricItem}>
-                        Hub Available: <Text style={styles.metricValue}>{availableUnits.length}</Text>
+                        Queued: <Text style={styles.metricValue}>{batchQueue.length}</Text>
                       </Text>
+                      {availableUnits.length > 0 && (
+                        <Text style={styles.metricItem}>
+                          In Hub: <Text style={styles.metricValue}>{availableUnits.length}</Text>
+                        </Text>
+                      )}
                       <Text style={styles.metricItem}>
                         Waybills: <Text style={styles.metricValue}>{shipmentWaybills.length}</Text>
                       </Text>
@@ -1848,7 +1983,7 @@ export default function DispatchWaybillsScreen() {
                       )}
                     </TouchableOpacity>
                     <Text style={styles.actionHint}>
-                      Generates a fixed paper waybill manifest. Any arrived units will be recorded as loaded.
+                      Generates a fixed paper waybill manifest. Units on truck or arrived in Daet will be recorded as arrived and loaded.
                     </Text>
                   </View>
                 )}
@@ -1913,6 +2048,7 @@ export default function DispatchWaybillsScreen() {
                   </View>
                 )}
               </>
+              ) : null
             ) : (
               <>
                 {/* RETURNED WAYBILL MODE */}
@@ -2119,48 +2255,6 @@ export default function DispatchWaybillsScreen() {
                 <Text style={styles.manifestMeta}>
                   Shipment: {manifest.shipmentId} · Units: {manifest.parcels?.length || 0}
                 </Text>
-                <View style={styles.manifestCounts}>
-                  <View style={styles.manifestCountItem}>
-                    <Text style={styles.manifestCountLabel}>DELIVERED</Text>
-                    <Text style={styles.manifestCountValue}>{manifest.deliveredCount || 0}</Text>
-                  </View>
-                  <View style={[styles.manifestCountItem, manifest.lostCount > 0 && styles.manifestLostCountItem]}>
-                    <Text style={[styles.manifestCountLabel, manifest.lostCount > 0 && styles.manifestLostText]}>LOST</Text>
-                    <Text style={[styles.manifestCountValue, manifest.lostCount > 0 && styles.manifestLostText]}>{manifest.lostCount || 0}</Text>
-                  </View>
-                  <View style={styles.manifestCountItem}>
-                    <Text style={styles.manifestCountLabel}>REMAINING</Text>
-                    <Text style={styles.manifestCountValue}>{manifest.remainingCount ?? manifest.parcels?.length}</Text>
-                  </View>
-                </View>
-                {manifest.lostCount > 0 && <View style={styles.lossNotice}>
-                  <Icon source="alert-circle-outline" size={18} color={colors.danger} />
-                  <View style={styles.lossNoticeCopy}>
-                    <Text style={styles.lossNoticeTitle}>LOSS EXCEPTION</Text>
-                    <Text style={styles.lossNoticeText}>
-                      Lost parcels remain listed and will not be marked delivered.
-                      {manifest.lostCount === manifest.totalQuantity ? ' Admin must close this waybill as all lost.' : ''}
-                    </Text>
-                  </View>
-                </View>}
-
-                <View style={styles.verificationBox}>
-                  <Text style={styles.verificationSummaryText}>
-                    PERSISTED MANIFEST UNITS ({manifest.parcels?.length || 0})
-                  </Text>
-                  <View style={styles.manifestUnitsList}>
-                    {manifest.parcels?.map((unit) => (
-                      <View key={unit.trackingId} style={[styles.manifestUnitRow, unit.lost && styles.manifestUnitLost]}>
-                        <Icon source="package-variant-closed" size={18} color={colors.inkFaint} />
-                        <Text style={styles.manifestUnitTrackingId}>{unit.trackingId}</Text>
-                        {unit.lost && <View style={styles.manifestLossTag}>
-                          <Text style={styles.manifestLossTagText}>LOST</Text>
-                        </View>}
-                        <Text style={styles.manifestUnitSeq}>#{unit.seq}</Text>
-                      </View>
-                    ))}
-                  </View>
-                </View>
 
                 {/* Waybill Price Option (With Price / No Price) */}
                 <View style={styles.priceSelectorBox}>
@@ -2215,6 +2309,108 @@ export default function DispatchWaybillsScreen() {
                   </Text>
                 </View>
 
+                {/* Print Action */}
+                <TouchableOpacity
+                  style={styles.secondaryButton}
+                  onPress={handlePrintManifest}
+                  disabled={busy}
+                >
+                  <Icon source="printer" size={18} color={colors.ink} />
+                  <Text style={styles.secondaryButtonText}>
+                    {showPricesOnWaybill
+                      ? 'PRINT TWO A4 COPIES (WITH PRICE)'
+                      : 'PRINT TWO A4 COPIES (NO PRICE)'}
+                  </Text>
+                </TouchableOpacity>
+
+                {/* Mark Sent Action */}
+                {manifest.status === 'GENERATED' && (
+                  <View style={styles.actionBlock}>
+                    <Text style={styles.actionHint}>
+                      Hand the printed 2-copy waybill and parcels to the driver, then mark sent below.
+                    </Text>
+                    <TouchableOpacity
+                      style={[styles.primaryButton, (!isOnline || busy) && styles.buttonDisabled]}
+                      onPress={handleSendWaybill}
+                      disabled={!isOnline || busy}
+                    >
+                      <Text style={styles.primaryButtonText}>MARK PAPER & UNITS SENT TO DRIVER</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Complete Signed Return Action */}
+                {manifest.status === 'SENT_TO_HAULER' && (
+                  <View style={styles.actionBlock}>
+                    <Text style={styles.actionHint}>
+                      {canComplete
+                        ? 'The printed QR was scanned. Review delivered, lost, and remaining counts. Confirm to deliver only remaining non-lost units.'
+                        : 'Manual lookup is for review and reprinting. Scan this waybill\'s printed return QR to enable completion.'}
+                    </Text>
+                    <TouchableOpacity
+                      style={[
+                        styles.primaryButton,
+                        !canComplete && styles.buttonDisabled
+                      ]}
+                      onPress={handleCompleteWaybill}
+                      disabled={!canComplete}
+                    >
+                      <Text style={styles.primaryButtonText}>
+                        Confirm Return & Complete Waybill
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {/* Scan Next Shipment Action (Load & Generate) */}
+                {mode === 'load' && (
+                  <View style={styles.actionBlock}>
+                    <TouchableOpacity
+                      style={[
+                        manifest.status === 'GENERATED' ? styles.secondaryButton : styles.primaryButton,
+                        busy && styles.buttonDisabled
+                      ]}
+                      onPress={handleScanNextShipment}
+                      disabled={busy}
+                    >
+                      <Text
+                        style={
+                          manifest.status === 'GENERATED'
+                            ? styles.secondaryButtonText
+                            : styles.primaryButtonText
+                        }
+                      >
+                        SCAN NEXT SHIPMENT
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                <View style={styles.manifestCounts}>
+                  <View style={styles.manifestCountItem}>
+                    <Text style={styles.manifestCountLabel}>DELIVERED</Text>
+                    <Text style={styles.manifestCountValue}>{manifest.deliveredCount || 0}</Text>
+                  </View>
+                  <View style={[styles.manifestCountItem, manifest.lostCount > 0 && styles.manifestLostCountItem]}>
+                    <Text style={[styles.manifestCountLabel, manifest.lostCount > 0 && styles.manifestLostText]}>LOST</Text>
+                    <Text style={[styles.manifestCountValue, manifest.lostCount > 0 && styles.manifestLostText]}>{manifest.lostCount || 0}</Text>
+                  </View>
+                  <View style={styles.manifestCountItem}>
+                    <Text style={styles.manifestCountLabel}>REMAINING</Text>
+                    <Text style={styles.manifestCountValue}>{manifest.remainingCount ?? manifest.parcels?.length}</Text>
+                  </View>
+                </View>
+                {manifest.lostCount > 0 && <View style={styles.lossNotice}>
+                  <Icon source="alert-circle-outline" size={18} color={colors.danger} />
+                  <View style={styles.lossNoticeCopy}>
+                    <Text style={styles.lossNoticeTitle}>LOSS EXCEPTION</Text>
+                    <Text style={styles.lossNoticeText}>
+                      Lost parcels remain listed and will not be marked delivered.
+                      {manifest.lostCount === manifest.totalQuantity ? ' Admin must close this waybill as all lost.' : ''}
+                    </Text>
+                  </View>
+                </View>}
+
                 {/* Waybill Pricing Breakdown (visible when With Price is active) */}
                 {showPricesOnWaybill && manifestPricing && (
                   <View style={styles.pricingBreakdownBox}>
@@ -2268,58 +2464,23 @@ export default function DispatchWaybillsScreen() {
                   </View>
                 )}
 
-                {/* Print Action */}
-                <TouchableOpacity
-                  style={styles.secondaryButton}
-                  onPress={handlePrintManifest}
-                  disabled={busy}
-                >
-                  <Icon source="printer" size={18} color={colors.ink} />
-                  <Text style={styles.secondaryButtonText}>
-                    {showPricesOnWaybill
-                      ? 'PRINT TWO A4 COPIES (WITH PRICE)'
-                      : 'PRINT TWO A4 COPIES (NO PRICE)'}
+                <View style={styles.verificationBox}>
+                  <Text style={styles.verificationSummaryText}>
+                    PERSISTED MANIFEST UNITS ({manifest.parcels?.length || 0})
                   </Text>
-                </TouchableOpacity>
-
-                {/* Mark Sent Action */}
-                {manifest.status === 'GENERATED' && (
-                  <View style={styles.actionBlock}>
-                    <Text style={styles.actionHint}>
-                      Hand the printed 2-copy waybill and parcels to the driver, then mark sent below.
-                    </Text>
-                    <TouchableOpacity
-                      style={[styles.primaryButton, (!isOnline || busy) && styles.buttonDisabled]}
-                      onPress={handleSendWaybill}
-                      disabled={!isOnline || busy}
-                    >
-                      <Text style={styles.primaryButtonText}>MARK PAPER & UNITS SENT TO DRIVER</Text>
-                    </TouchableOpacity>
+                  <View style={styles.manifestUnitsList}>
+                    {manifest.parcels?.map((unit) => (
+                      <View key={unit.trackingId} style={[styles.manifestUnitRow, unit.lost && styles.manifestUnitLost]}>
+                        <Icon source="package-variant-closed" size={18} color={colors.inkFaint} />
+                        <Text style={styles.manifestUnitTrackingId}>{unit.trackingId}</Text>
+                        {unit.lost && <View style={styles.manifestLossTag}>
+                          <Text style={styles.manifestLossTagText}>LOST</Text>
+                        </View>}
+                        <Text style={styles.manifestUnitSeq}>#{unit.seq}</Text>
+                      </View>
+                    ))}
                   </View>
-                )}
-
-                {/* Complete Signed Return Action */}
-                {manifest.status === 'SENT_TO_HAULER' && (
-                  <View style={styles.actionBlock}>
-                    <Text style={styles.actionHint}>
-                      {canComplete
-                        ? 'The printed QR was scanned. Review delivered, lost, and remaining counts. Confirm to deliver only remaining non-lost units.'
-                        : 'Manual lookup is for review and reprinting. Scan this waybill\'s printed return QR to enable completion.'}
-                    </Text>
-                    <TouchableOpacity
-                      style={[
-                        styles.primaryButton,
-                        !canComplete && styles.buttonDisabled
-                      ]}
-                      onPress={handleCompleteWaybill}
-                      disabled={!canComplete}
-                    >
-                      <Text style={styles.primaryButtonText}>
-                        Confirm Return & Complete Waybill
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                </View>
               </View>
             )}
           </ScrollView>
@@ -2370,8 +2531,58 @@ export default function DispatchWaybillsScreen() {
                 ))}
               </ScrollView>
 
+              <View style={styles.priceSelectorBox}>
+                <Text style={styles.priceSelectorLabel}>WAYBILL PRICE</Text>
+                <View style={styles.priceSegmentedRow}>
+                  <TouchableOpacity
+                    style={[
+                      styles.priceSegmentBtn,
+                      styles.priceSegmentLeft,
+                      showPricesOnWaybill && styles.priceSegmentBtnActive
+                    ]}
+                    onPress={() => {
+                      if (!showPricesOnWaybill) {
+                        setShowPricesOnWaybill(true);
+                        safeHaptics.selection();
+                      }
+                    }}
+                    disabled={busy}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: showPricesOnWaybill }}
+                  >
+                    <Text style={[styles.priceSegmentText, showPricesOnWaybill && styles.priceSegmentTextActive]}>
+                      With Price
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[
+                      styles.priceSegmentBtn,
+                      !showPricesOnWaybill && styles.priceSegmentBtnActive
+                    ]}
+                    onPress={() => {
+                      if (showPricesOnWaybill) {
+                        setShowPricesOnWaybill(false);
+                        safeHaptics.selection();
+                      }
+                    }}
+                    disabled={busy}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: !showPricesOnWaybill }}
+                  >
+                    <Text style={[styles.priceSegmentText, !showPricesOnWaybill && styles.priceSegmentTextActive]}>
+                      No Price
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.priceSelectorHint}>
+                  {showPricesOnWaybill
+                    ? 'Print preview will open immediately with item prices and total.'
+                    : 'Print preview will open immediately without prices (weights and box count only).'}
+                </Text>
+              </View>
+
               <Text style={styles.generationReviewWarning}>
-                Generation creates a fixed manifest. Units not listed here can be placed on a later waybill.
+                Generation creates a fixed manifest and opens print preview. Units not listed here can be placed on a later waybill.
               </Text>
 
               <View style={styles.modalActionsRow}>

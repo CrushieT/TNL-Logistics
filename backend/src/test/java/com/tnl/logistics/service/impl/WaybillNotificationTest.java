@@ -109,6 +109,26 @@ class WaybillNotificationTest {
         assertTrue(TransactionSynchronizationManager.getSynchronizations().isEmpty());
     }
 
+    @org.junit.jupiter.api.Test
+    void generateFromLoadedOnTruckDefersWaybillAndStatusNotificationsUntilCommit() {
+        parcel.setCurrentStatus(ParcelStatus.LOADED_ON_TRUCK);
+        invoke("generate");
+        assertTrue(sentData.isEmpty());
+        assertEquals(2, TransactionSynchronizationManager.getSynchronizations().size());
+        completeSynchronization(true);
+        assertTrue(sentData.stream().anyMatch(value -> value instanceof String text && text.contains("WAYBILL_UPDATE")));
+        assertTrue(sentData.stream().anyMatch(value -> value instanceof String text && text.contains("STATUS_UPDATE")));
+    }
+
+    @org.junit.jupiter.api.Test
+    void generateFromLoadedOnTruckDiscardsBothNotificationsOnRollback() {
+        parcel.setCurrentStatus(ParcelStatus.LOADED_ON_TRUCK);
+        invoke("generate");
+        assertEquals(2, TransactionSynchronizationManager.getSynchronizations().size());
+        completeSynchronization(false);
+        assertTrue(sentData.isEmpty());
+    }
+
     private void invoke(String operation) {
         if (operation.equals("send")) {
             service.sendToHauler(waybill.getWaybillId(), "USR-DISPATCH-TEST");

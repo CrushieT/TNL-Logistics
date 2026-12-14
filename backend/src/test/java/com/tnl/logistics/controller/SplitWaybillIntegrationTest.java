@@ -289,6 +289,83 @@ class SplitWaybillIntegrationTest {
     }
 
     @Test
+    void generationAtomicallyArrivesAndLoadsTruckAndHubParcels() throws Exception {
+        String shipmentId = register(3);
+        List<ParcelUnit> units = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+        ParcelUnit onTruck = units.get(0);
+        ParcelUnit arrived = units.get(1);
+        ParcelUnit loaded = units.get(2);
+
+        onTruck.setCurrentStatus(ParcelStatus.LOADED_ON_TRUCK);
+        arrived.setCurrentStatus(ParcelStatus.ARRIVED_AT_TNL);
+        loaded.setCurrentStatus(ParcelStatus.ARRIVED_AT_TNL);
+        parcelUnitRepository.saveAllAndFlush(units);
+        load(loaded.getTrackingId());
+
+        // Available-in-hub list stays scoped to arrived/loaded units so "Add All" does not pull truck units
+        mockMvc.perform(get("/api/v1/waybills/shipments/" + shipmentId + "/available")
+                        .with(user("USR-HAULER").roles("DISPATCH_STAFF")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2));
+
+        String key = UUID.randomUUID().toString();
+        String waybillId = generate(shipmentId, ids(units), key);
+        // Idempotent replay returns the same waybill with no duplicate events
+        assertEquals(waybillId, generate(shipmentId, ids(units), key));
+
+        for (ParcelUnit unit : parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId)) {
+            assertEquals(ParcelStatus.LOADED_TO_HAULER, unit.getCurrentStatus());
+            assertNull(unit.getCurrentVehicle());
+            assertNotNull(unit.getWaybill());
+            assertEquals(waybillId, unit.getWaybill().getWaybillId());
+        }
+
+        List<TrackingEvent> truckEvents = trackingEventRepository
+                .findByParcelUnit_TrackingIdOrderByEventTimestampAsc(onTruck.getTrackingId());
+        List<ParcelStatus> truckStatuses = truckEvents.stream().map(TrackingEvent::getStatus).toList();
+        int arrivedIdx = truckStatuses.indexOf(ParcelStatus.ARRIVED_AT_TNL);
+        int loadedIdx = truckStatuses.indexOf(ParcelStatus.LOADED_TO_HAULER);
+        assertTrue(arrivedIdx >= 0, "Expected ARRIVED_AT_TNL event for truck parcel");
+        assertTrue(loadedIdx > arrivedIdx, "Expected LOADED_TO_HAULER after ARRIVED_AT_TNL for truck parcel");
+        assertEquals(1, truckStatuses.stream().filter(s -> s == ParcelStatus.ARRIVED_AT_TNL).count());
+        assertEquals(1, truckStatuses.stream().filter(s -> s == ParcelStatus.LOADED_TO_HAULER).count());
+
+        List<ParcelStatus> arrivedStatuses = trackingEventRepository
+                .findByParcelUnit_TrackingIdOrderByEventTimestampAsc(arrived.getTrackingId())
+                .stream().map(TrackingEvent::getStatus).toList();
+        assertEquals(0, arrivedStatuses.stream().filter(s -> s == ParcelStatus.ARRIVED_AT_TNL).count());
+        assertEquals(1, arrivedStatuses.stream().filter(s -> s == ParcelStatus.LOADED_TO_HAULER).count());
+
+        List<ParcelStatus> preLoadedStatuses = trackingEventRepository
+                .findByParcelUnit_TrackingIdOrderByEventTimestampAsc(loaded.getTrackingId())
+                .stream().map(TrackingEvent::getStatus).toList();
+        assertEquals(1, preLoadedStatuses.stream().filter(s -> s == ParcelStatus.LOADED_TO_HAULER).count());
+    }
+
+    @Test
+    void generationRejectsPreTruckParcelWithoutPartialTransition() throws Exception {
+        String shipmentId = register(2);
+        List<ParcelUnit> units = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId);
+        units.get(0).setCurrentStatus(ParcelStatus.LOADED_ON_TRUCK);
+        units.get(1).setCurrentStatus(ParcelStatus.QR_GENERATED);
+        parcelUnitRepository.saveAllAndFlush(units);
+
+        mockMvc.perform(post("/api/v1/waybills/generate").with(user("USR-HAULER").roles("DISPATCH_STAFF"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(generation(shipmentId, ids(units), UUID.randomUUID().toString())))
+                .andExpect(status().isBadRequest());
+
+        ParcelUnit unchanged = parcelUnitRepository.findById(units.get(0).getTrackingId()).orElseThrow();
+        assertEquals(ParcelStatus.LOADED_ON_TRUCK, unchanged.getCurrentStatus());
+        assertNull(unchanged.getWaybill());
+        assertTrue(waybillRepository.findByShipment_ShipmentIdOrderByGeneratedAtDesc(shipmentId).isEmpty());
+        assertEquals(0, trackingEventRepository
+                .findByParcelUnit_TrackingIdOrderByEventTimestampAsc(unchanged.getTrackingId())
+                .stream().filter(e -> e.getStatus() == ParcelStatus.ARRIVED_AT_TNL
+                        || e.getStatus() == ParcelStatus.LOADED_TO_HAULER).count());
+    }
+
+    @Test
     void onlyHaulerStaffMayGenerate() throws Exception {
         String shipmentId = register(1);
         ParcelUnit unit = parcelUnitRepository.findByShipment_ShipmentIdOrderBySeqAsc(shipmentId).get(0);
