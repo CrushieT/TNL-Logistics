@@ -145,7 +145,7 @@ function mountPrinter(options = {}) {
     if (dependency === 'expo-crypto') return { randomUUID: () => 'TEST-JOB' };
     if (dependency.endsWith('shipmentApi')) return { shipmentApi: { printLabels: async () => { calls.audits += 1; } } };
     return {};
-  });
+  }, options.timers);
   const provider = renderer(() => contextModule.PrinterProvider({ children: null }));
   function context() {
     const tree = provider.render();
@@ -834,4 +834,99 @@ test('concurrent print requests are rejected while a print job is in progress', 
   await firstPrint;
   assert.equal(mount.calls.prints, 1);
   mount.provider.unmount();
+});
+
+test('physical multi-label Bluetooth printing paces labels with INTER_LABEL_DELAY_MS and tracks printProgress', async () => {
+  const scheduledDelays = [];
+  const timers = {
+    setTimeout(callback, delay) {
+      if (delay === 2000) {
+        scheduledDelays.push(delay);
+        queueMicrotask(callback);
+      }
+      return scheduledDelays.length + 1;
+    },
+    clearTimeout() {},
+  };
+  const mount = mountPrinter({ storage: savedStorage(), timers });
+  await initialize(mount);
+  assert.equal(mount.context().printProgress, null);
+
+  const batchResult = await mount.context().printParcelLabels(
+    {
+      shipmentId: 'SHIPMENT-3',
+      units: [
+        { trackingId: 'TRK-1' },
+        { trackingId: 'TRK-2' },
+        { trackingId: 'TRK-3' },
+      ],
+    },
+    null,
+    { auditMode: 'NONE' }
+  );
+  assert.equal(batchResult.success, true);
+  assert.equal(batchResult.count, 3);
+  assert.deepEqual(scheduledDelays, [2000, 2000], 'Must wait 2000ms between labels (N - 1 times), never after the final label');
+  assert.equal(mount.context().isPrinting, false);
+  assert.equal(mount.context().printProgress, null);
+
+  scheduledDelays.length = 0;
+  const singleResult = await mount.context().printParcelLabels(
+    { shipmentId: 'SHIPMENT-1', units: [{ trackingId: 'TRK-SINGLE' }] },
+    null,
+    { auditMode: 'NONE' }
+  );
+  assert.equal(singleResult.success, true);
+  assert.deepEqual(scheduledDelays, [], 'Single-label prints must incur zero inter-label delay');
+  mount.provider.unmount();
+});
+
+test('failed physical label aborts batch without trailing inter-label delay and resets printProgress', async () => {
+  const scheduledDelays = [];
+  let attempt = 0;
+  const timers = {
+    setTimeout(callback, delay) {
+      if (delay === 2000) {
+        scheduledDelays.push(delay);
+        queueMicrotask(callback);
+      }
+      return scheduledDelays.length + 1;
+    },
+    clearTimeout() {},
+  };
+  const mount = mountPrinter({
+    storage: savedStorage(),
+    timers,
+    print: async () => {
+      attempt += 1;
+      if (attempt === 2) throw new Error('BT_SOCKET_CLOSED');
+    },
+  });
+  await initialize(mount);
+  const result = await mount.context().printParcelLabels(
+    {
+      shipmentId: 'SHIPMENT-FAIL',
+      units: [{ trackingId: 'TRK-1' }, { trackingId: 'TRK-2' }, { trackingId: 'TRK-3' }],
+    },
+    null,
+    { auditMode: 'NONE' }
+  );
+  assert.equal(result.success, false);
+  assert.deepEqual(result.transmittedTrackingIds, ['TRK-1']);
+  assert.deepEqual(result.failedTrackingIds, ['TRK-2']);
+  assert.deepEqual(result.notAttemptedTrackingIds, ['TRK-3']);
+  assert.deepEqual(scheduledDelays, [2000], 'Only label 1 -> label 2 transition should delay; failure on label 2 must abort immediately');
+  assert.equal(mount.context().isPrinting, false);
+  assert.equal(mount.context().printProgress, null);
+  mount.provider.unmount();
+});
+
+test('ThermalPrintProgressModal is mounted inside PrinterProvider and blocks Android hardware back while printing', () => {
+  const layoutSource = readFileSync(new URL('../src/app/(main)/_layout.js', import.meta.url), 'utf8');
+  const modalSource = readFileSync(new URL('../src/features/printer/components/ThermalPrintProgressModal.js', import.meta.url), 'utf8');
+
+  assert.match(layoutSource, /<PrinterProvider>[\s\S]*?<ThermalPrintProgressModal\s*\/>[\s\S]*?<\/PrinterProvider>/);
+  assert.match(modalSource, /BackHandler\.addEventListener\('hardwareBackPress',\s*\(\)\s*=>\s*true\)/);
+  assert.match(modalSource, /onRequestClose=\{\(\)\s*=>\s*\{\}\}/);
+  assert.match(modalSource, /Sending label \$\{current\} of \$\{total\}/);
 });

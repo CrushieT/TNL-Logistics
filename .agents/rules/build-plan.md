@@ -1,5 +1,11 @@
 # TNL Logistics — Master Build Plan
 
+## Thermal Batch Print Pacing & Global Blocking Progress Overlay [COMPLETED]
+
+- Bluetooth XP-470B batch pacing: added `INTER_LABEL_DELAY_MS = 2000` inter-label pacing delay in `frontend-mobile/src/features/printer/context/PrinterContext.js` between consecutive physical Bluetooth labels (`!isVirtual && index < units.length - 1`) to prevent XP-470B internal RAM buffer overflows and skipped/blank stickers on multi-label batches while preserving zero delay for single-label and virtual prints.
+- Live progress state & global non-dismissible overlay: exposed `printProgress` (`{ current, total, trackingId }`) from `PrinterContext.js` and mounted `frontend-mobile/src/features/printer/components/ThermalPrintProgressModal.js` inside `<PrinterProvider>` in `frontend-mobile/src/app/(main)/_layout.js`. Blocks screen taps and Android hardware Back (`BackHandler` + `onRequestClose={() => {}}`) across all authenticated screens until the batch finishes.
+- Automated verification [COMPLETED]: verified `printerDiscoveryFlows.test.mjs`, `printer.test.mjs`, `tsplRenderer.test.mjs`, and `registration.test.mjs`, clean Android Hermes production export, `git diff --check` clean, and diff-scoped audit clean.
+
 ## Enlarged Printed and Preview QR Codes (Mobile & Web) [COMPLETED]
 
 - Waybill A4 return confirmation QR: enlarged `.return-qr svg` from `20mm x 20mm` to `32mm x 32mm` (with tighter 2-module quiet zone, top-aligned with `margin-top: -2.5mm` beside the adjacent header/consignee text, and removed the `RETURN CONFIRMATION QR` caption) in `frontend-mobile/src/features/waybills/printWaybill.mjs`, `frontend-web/src/features/waybills/services/waybillPrint.mjs`, and `frontend-web/src/features/waybills/components/WaybillManifestCard.js` (`size={112}`, `quietZone={2}`, `marginTop: -6`).

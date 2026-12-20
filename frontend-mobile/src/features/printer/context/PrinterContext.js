@@ -16,6 +16,7 @@ import {
 } from '../services/printAuditOutbox';
 
 const PrinterContext = createContext(null);
+export const INTER_LABEL_DELAY_MS = 2000;
 let serializedQueue = Promise.resolve();
 const activeJobs = new Map();
 
@@ -53,6 +54,7 @@ export function PrinterProvider({ children }) {
   const [isConnecting, setIsConnecting] = useState(false);
   const [availableDevices, setAvailableDevices] = useState([]);
   const [isPrinting, setIsPrinting] = useState(false);
+  const [printProgress, setPrintProgress] = useState(null);
   const [pendingAuditCount, setPendingAuditCount] = useState(0);
 
   const fetchBranding = useCallback(async () => {
@@ -289,6 +291,10 @@ export function PrinterProvider({ children }) {
       }
       bluetoothPrinterService.isPrinting = true;
       setIsPrinting(true);
+      setPrintProgress({ current: 0, total: units.length, trackingId: null });
+      const interLabelDelayMs = Number.isFinite(options.interLabelDelayMs)
+        ? Math.max(0, options.interLabelDelayMs)
+        : INTER_LABEL_DELAY_MS;
 
       try {
         if (shouldAudit) await assertCanRecordPrintAudit();
@@ -298,6 +304,11 @@ export function PrinterProvider({ children }) {
           const unit = units[index];
           try {
             const labelData = normalizeLabelData(shipment, unit, index, units.length);
+            setPrintProgress({
+              current: index + 1,
+              total: units.length,
+              trackingId: labelData.trackingId,
+            });
             const printPayload = isVirtual
               ? buildEscPosCommands(labelData, resolvedBranding)
               : buildTsplOptions(labelData, resolvedBranding);
@@ -309,6 +320,9 @@ export function PrinterProvider({ children }) {
               auditMode: options.auditMode || 'PHYSICAL',
             });
             transmittedTrackingIds.push(labelData.trackingId);
+            if (!isVirtual && index < units.length - 1 && interLabelDelayMs > 0) {
+              await new Promise((resolve) => setTimeout(resolve, interLabelDelayMs));
+            }
           } catch (error) {
             failedTrackingIds.push(unit.trackingId);
             notAttemptedTrackingIds.push(...units.slice(index + 1).map((item) => item.trackingId));
@@ -344,6 +358,7 @@ export function PrinterProvider({ children }) {
       } finally {
         bluetoothPrinterService.isPrinting = false;
         setIsPrinting(false);
+        setPrintProgress(null);
       }
     });
   }, [assertCanRecordPrintAudit, auditTrackingIds, connectedDevice, fetchBranding]);
@@ -352,7 +367,7 @@ export function PrinterProvider({ children }) {
     <PrinterContext.Provider value={{
       isConnected: Boolean(connectedDevice), connectedDevice, isVirtualMode, isScanning, isConnecting,
       rememberedDevice, connectionError, autoReconnectEnabled, reconnectPrinter, forgetPrinter,
-      availableDevices, scanNotice, isPrinting, pendingAuditCount, scanDevices, connectPrinter,
+      availableDevices, scanNotice, isPrinting, printProgress, pendingAuditCount, scanDevices, connectPrinter,
       disconnectPrinter, toggleVirtualMode, printParcelLabels, confirmSystemPrint,
       retryPendingAudits, assertCanRecordPrintAudit, branding, brandingLoading,
       brandingError, fetchBranding,
