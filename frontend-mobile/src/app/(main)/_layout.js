@@ -8,6 +8,7 @@ import {
 } from '../../features/auth/services/roleAccess.mjs';
 
 import { PrinterProvider } from '../../features/printer/context/PrinterContext';
+import { ThermalPrintProgressModal } from '../../features/printer/components/ThermalPrintProgressModal';
 
 export default function MainLayout() {
   const {
@@ -95,6 +96,7 @@ export default function MainLayout() {
         <Stack.Screen name="settings/password" />
         <Stack.Screen name="settings/pin" />
       </Stack>
+      <ThermalPrintProgressModal />
     </PrinterProvider>
   );
 }
