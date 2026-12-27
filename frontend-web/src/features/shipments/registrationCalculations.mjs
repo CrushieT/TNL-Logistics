@@ -1,4 +1,10 @@
-import { calculateFixedMetrics, calculateParcelTotals, parsePositiveDecimal } from './fixedPointPricing.mjs';
+import {
+  calculateFixedMetrics,
+  calculateParcelTotals,
+  calculatePerParcelBillableCents,
+  calculateUnitBillableCents,
+  parsePositiveDecimal,
+} from './fixedPointPricing.mjs';
 
 const MAX_QUANTITY = 1000;
 const unavailableMetrics = () => ({
@@ -8,10 +14,21 @@ const unavailableMetrics = () => ({
 
 export function calculateShipmentMetrics(input, volumetricDivisor, ratePerKilo = null) {
   if (!input) return unavailableMetrics();
+  const validDivisor = Number.isFinite(volumetricDivisor) ? volumetricDivisor : null;
   if (Array.isArray(input.parcels) && input.parcels.length > 0) {
     const totals = calculateParcelTotals(input.parcels);
     if (!totals) return unavailableMetrics();
-    return calculateFixedMetrics(totals.actualUnits, totals.volumeUnits, volumetricDivisor, ratePerKilo, input.parcels.length, true);
+    const billableCents = calculatePerParcelBillableCents(input.parcels, validDivisor);
+    return calculateFixedMetrics(
+      totals.actualUnits,
+      totals.volumeUnits,
+      validDivisor,
+      ratePerKilo,
+      input.parcels.length,
+      true,
+      undefined,
+      billableCents
+    );
   }
 
   const quantity = /^\d+$/.test(String(input.quantity || '').trim())
@@ -22,7 +39,7 @@ export function calculateShipmentMetrics(input, volumetricDivisor, ratePerKilo =
   const unitVolume = dimensions.includes(null) ? null : dimensions.reduce((product, dimension) => product * dimension, 1n);
   const totalVolume = unitVolume === null || quantity === null ? null : unitVolume * BigInt(quantity);
   const actualWeight = weight === null || quantity === null ? null : weight * BigInt(quantity);
-  const metrics = calculateFixedMetrics(actualWeight, totalVolume,
-    Number.isFinite(volumetricDivisor) ? volumetricDivisor : null, ratePerKilo, quantity);
+  const billableCents = calculateUnitBillableCents(weight, unitVolume, validDivisor, quantity);
+  const metrics = calculateFixedMetrics(actualWeight, totalVolume, validDivisor, ratePerKilo, quantity, false, undefined, billableCents);
   return { ...metrics, unitVolume: unitVolume === null ? null : Number(unitVolume) / 1e18 };
 }

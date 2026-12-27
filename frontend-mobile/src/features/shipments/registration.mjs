@@ -1,4 +1,10 @@
-import { calculateFixedMetrics, calculateParcelTotals, parsePositiveDecimal } from './fixedPointPricing.mjs';
+import {
+  calculateFixedMetrics,
+  calculateParcelTotals,
+  calculatePerParcelBillableCents,
+  calculateUnitBillableCents,
+  parsePositiveDecimal,
+} from './fixedPointPricing.mjs';
 
 export const MAX_PARCELS = 1000;
 export const MAX_ADDRESS_LENGTH = 80;
@@ -191,15 +197,17 @@ export function calculateRegistration(form, divisor, ratePerKilo = null) {
         totalVolume: null, totalVolumeCm3: null, actualWeight: null, volumetricWeight: null, billableWeight: null,
         ratePerKilo: parsePositiveDecimal(ratePerKilo) === null ? null : Number(ratePerKilo) };
     }
-    metrics = calculateFixedMetrics(totals.actualUnits, totals.volumeUnits, validDivisor, ratePerKilo, form.parcels.length, true, form.otherCharges ?? '0');
+    const billableCents = calculatePerParcelBillableCents(form.parcels, validDivisor);
+    metrics = calculateFixedMetrics(totals.actualUnits, totals.volumeUnits, validDivisor, ratePerKilo, form.parcels.length, true, form.otherCharges ?? '0', billableCents);
   } else {
     const hasDimensions = ['lengthCm', 'widthCm', 'heightCm'].every(field => isDecimal(form?.[field], 0.1, 6));
     const unitVolume = hasDimensions
       ? ['lengthCm', 'widthCm', 'heightCm'].reduce((product, field) => product * parsePositiveDecimal(form[field]), 1n) : null;
     const totalVolume = unitVolume === null || quantity === null ? null : unitVolume * BigInt(quantity);
-    const actualWeight = isDecimal(form?.weightKg, 0.01, 6) && quantity !== null
-      ? parsePositiveDecimal(form.weightKg) * BigInt(quantity) : null;
-    metrics = calculateFixedMetrics(actualWeight, totalVolume, validDivisor, ratePerKilo, quantity, false, form?.otherCharges ?? '0');
+    const unitWeight = isDecimal(form?.weightKg, 0.01, 6) ? parsePositiveDecimal(form.weightKg) : null;
+    const actualWeight = unitWeight !== null && quantity !== null ? unitWeight * BigInt(quantity) : null;
+    const billableCents = calculateUnitBillableCents(unitWeight, unitVolume, validDivisor, quantity);
+    metrics = calculateFixedMetrics(actualWeight, totalVolume, validDivisor, ratePerKilo, quantity, false, form?.otherCharges ?? '0', billableCents);
     metrics.unitVolume = unitVolume === null ? null : Number(unitVolume) / 1e18;
   }
 

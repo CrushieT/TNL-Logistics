@@ -60,7 +60,7 @@ test('previewUpdatedShipmentMetrics recomputes shipment rollups and fee floor ac
     ],
   };
 
-  // Enlarge unit 1: actual 21.25 kg, vol 90,000/5000 = 18.00 kg -> billable 21.25 kg -> fee 2125, total 2145
+  // Enlarge unit 1: actual 21.25 kg, vol 18.00 kg; per-parcel billable = max(20, 12) + max(1.25, 6) = 26.00 kg -> fee 2600, total 2620
   const enlarged = previewUpdatedShipmentMetrics(shipment, 'TRK-1', {
     weightKg: '20',
     lengthCm: '50',
@@ -70,12 +70,12 @@ test('previewUpdatedShipmentMetrics recomputes shipment rollups and fee floor ac
   assert.equal(enlarged.isValid, true);
   assert.equal(enlarged.totalActualWeight, 21.25);
   assert.equal(enlarged.totalVolumetricWeight, 18);
-  assert.equal(enlarged.billableWeight, 21.25);
-  assert.equal(enlarged.recalculatedShippingFee, 2125);
-  assert.equal(enlarged.recalculatedTotalAmount, 2145);
+  assert.equal(enlarged.billableWeight, 26);
+  assert.equal(enlarged.recalculatedShippingFee, 2600);
+  assert.equal(enlarged.recalculatedTotalAmount, 2620);
   assert.equal(enlarged.isBelowAmountPaid, false);
 
-  // Shrink unit 1: actual 2.25 kg, vol 31,000/5000 = 6.20 kg -> billable 6.20 kg -> fee 620, total 640 < 1000 paid
+  // Shrink unit 1: per-parcel billable = max(1, 0.2) + max(1.25, 6) = 7.00 kg -> fee 700, total 720 < 1000 paid
   const shrunk = previewUpdatedShipmentMetrics(shipment, 'TRK-1', {
     weightKg: '1',
     lengthCm: '10',
@@ -83,9 +83,9 @@ test('previewUpdatedShipmentMetrics recomputes shipment rollups and fee floor ac
     heightCm: '10',
   });
   assert.equal(shrunk.isValid, true);
-  assert.equal(shrunk.billableWeight, 6.2);
-  assert.equal(shrunk.recalculatedShippingFee, 620);
-  assert.equal(shrunk.recalculatedTotalAmount, 640);
+  assert.equal(shrunk.billableWeight, 7);
+  assert.equal(shrunk.recalculatedShippingFee, 700);
+  assert.equal(shrunk.recalculatedTotalAmount, 720);
   assert.equal(shrunk.isBelowAmountPaid, true);
 });
 

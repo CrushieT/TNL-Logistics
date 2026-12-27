@@ -305,15 +305,32 @@ test('per-unit parcel registration calculation computes heterogeneous dimensions
   const totals = calculateRegistration(formWithUnits, 5000, 15.5);
   // Total actual weight = 7.0 kg
   // Total volumetric weight = 144,000 / 5000 = 28.8 kg
-  // Billable weight = 28.8 kg
-  // Shipping fee = 28.8 * 15.5 = 446.40
-  // Total amount = 446.40 + 50.00 = 496.40 (49640 cents)
+  // Per-parcel billable weight = max(5.0, 4.8) + max(2.0, 24.0) = 29.0 kg
+  // Shipping fee = 29.0 * 15.5 = 449.50
+  // Total amount = 449.50 + 50.00 = 499.50 (49950 cents)
   assert.equal(totals.actualWeight, 7.0);
   assert.equal(totals.volumetricWeight, 28.8);
-  assert.equal(totals.billableWeight, 28.8);
-  assert.equal(totals.shippingFee, 446.4);
-  assert.equal(totals.totalAmount, 496.4);
-  assert.equal(totals.totalCents, 49640);
+  assert.equal(totals.billableWeight, 29.0);
+  assert.equal(totals.shippingFee, 449.5);
+  assert.equal(totals.totalAmount, 499.5);
+  assert.equal(totals.totalCents, 49950);
+});
+
+test('mixed bulky and heavy boxes sum per-parcel billable weight matching waybill totals (SHP-2026-767)', () => {
+  let seq = 1;
+  const parcels = [
+    ...Array.from({ length: 2 }, () => ({ id: `u-${seq}`, seq: seq++, weightKg: '12.5', lengthCm: '46', widthCm: '36', heightCm: '40' })),
+    ...Array.from({ length: 3 }, () => ({ id: `u-${seq}`, seq: seq++, weightKg: '12.5', lengthCm: '46', widthCm: '36', heightCm: '13' })),
+    ...Array.from({ length: 10 }, () => ({ id: `u-${seq}`, seq: seq++, weightKg: '13', lengthCm: '32', widthCm: '45', heightCm: '13' })),
+    ...Array.from({ length: 20 }, () => ({ id: `u-${seq}`, seq: seq++, weightKg: '10.5', lengthCm: '48', widthCm: '10', heightCm: '40' })),
+  ];
+  const totals = calculateRegistration({ quantity: '35', otherCharges: '0', parcels }, 3700, 4);
+
+  assert.equal(totals.actualWeight, 402.5);
+  assert.equal(totals.volumetricWeight, 207.64);
+  assert.equal(totals.billableWeight, 413.3);
+  assert.equal(totals.shippingFee, 1653.2);
+  assert.equal(totals.totalAmount, 1653.2);
 });
 
 test('per-unit parcel validation isolates indexed errors to failing units', () => {

@@ -85,14 +85,29 @@ test('calculates per-unit parcels with heterogeneous dimensions and rate per kil
   // Total actual weight = 7.0 kg
   // Total volume = 0.144 m3
   // Total volumetric weight = (24000 + 120000) / 5000 = 144000 / 5000 = 28.8 kg
-  // Billable weight = max(7.0, 28.8) = 28.8 kg
-  // Shipping fee = 28.8 * 15.5 = 446.40
+  // Per-parcel billable weight = max(5.0, 4.8) + max(2.0, 24.0) = 5.0 + 24.0 = 29.0 kg
+  // Shipping fee = 29.0 * 15.5 = 449.50
   assert.equal(metrics.actualWeight, 7);
   assert.equal(metrics.totalVolume, 0.144);
   assert.equal(metrics.volumetricWeight, 28.8);
-  assert.equal(metrics.billableWeight, 28.8);
+  assert.equal(metrics.billableWeight, 29);
   assert.equal(metrics.ratePerKilo, 15.5);
-  assert.equal(metrics.shippingFee, 446.4);
+  assert.equal(metrics.shippingFee, 449.5);
+});
+
+test('mixed bulky and heavy boxes sum per-parcel billable weight matching waybill totals (SHP-2026-767)', () => {
+  const parcels = [
+    ...Array.from({ length: 2 }, () => ({ weightKg: '12.5', lengthCm: '46', widthCm: '36', heightCm: '40' })),
+    ...Array.from({ length: 3 }, () => ({ weightKg: '12.5', lengthCm: '46', widthCm: '36', heightCm: '13' })),
+    ...Array.from({ length: 10 }, () => ({ weightKg: '13', lengthCm: '32', widthCm: '45', heightCm: '13' })),
+    ...Array.from({ length: 20 }, () => ({ weightKg: '10.5', lengthCm: '48', widthCm: '10', heightCm: '40' })),
+  ];
+  const metrics = calculateShipmentMetrics({ parcels }, 3700, 4);
+
+  assert.equal(metrics.actualWeight, 402.5);
+  assert.equal(metrics.volumetricWeight, 207.64);
+  assert.equal(metrics.billableWeight, 413.3);
+  assert.equal(metrics.shippingFee, 1653.2);
 });
 
 test('computes shipping fee from actual weight when actual exceeds volumetric', () => {
