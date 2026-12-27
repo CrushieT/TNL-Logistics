@@ -33,14 +33,43 @@ export function calculateParcelTotals(parcels) {
   return { actualUnits, volumeUnits };
 }
 
-export function calculateFixedMetrics(actualUnits, volumeUnits, divisor, rate, quantity = 1, shouldRoundVolume = false, otherCharges) {
+export function calculatePerParcelBillableCents(parcels, divisor) {
+  const divisorUnits = parsePositiveDecimal(divisor);
+  if (divisorUnits === null || !Array.isArray(parcels) || parcels.length === 0) return null;
+  let totalBillableCents = 0n;
+  for (const parcel of parcels) {
+    const weight = parsePositiveDecimal(parcel.weightKg);
+    const length = parsePositiveDecimal(parcel.lengthCm);
+    const width = parsePositiveDecimal(parcel.widthCm);
+    const height = parsePositiveDecimal(parcel.heightCm);
+    if ([weight, length, width, height].includes(null)) return null;
+    const unitActualCents = roundHalfUp(weight * 100n, DECIMAL_SCALE);
+    const unitVolumeUnits = length * width * height;
+    const unitVolumetricCents = roundHalfUp(unitVolumeUnits * 100n * DECIMAL_SCALE, VOLUME_SCALE * divisorUnits);
+    totalBillableCents += unitActualCents > unitVolumetricCents ? unitActualCents : unitVolumetricCents;
+  }
+  return totalBillableCents;
+}
+
+export function calculateUnitBillableCents(weightUnits, unitVolumeUnits, divisor, quantity = 1) {
+  const divisorUnits = parsePositiveDecimal(divisor);
+  if (weightUnits === null || unitVolumeUnits === null || divisorUnits === null || quantity === null) return null;
+  const unitActualCents = roundHalfUp(weightUnits * 100n, DECIMAL_SCALE);
+  const unitVolumetricCents = roundHalfUp(unitVolumeUnits * 100n * DECIMAL_SCALE, VOLUME_SCALE * divisorUnits);
+  const unitBillableCents = unitActualCents > unitVolumetricCents ? unitActualCents : unitVolumetricCents;
+  return unitBillableCents * BigInt(quantity);
+}
+
+export function calculateFixedMetrics(actualUnits, volumeUnits, divisor, rate, quantity = 1, shouldRoundVolume = false, otherCharges, billableCentsOverride = null) {
   const divisorUnits = parsePositiveDecimal(divisor);
   const rateUnits = parsePositiveDecimal(rate);
   const actualCents = actualUnits === null ? null : roundHalfUp(actualUnits * 100n, DECIMAL_SCALE);
   const volumetricCents = volumeUnits === null || divisorUnits === null
     ? null : roundHalfUp(volumeUnits * 100n * DECIMAL_SCALE, VOLUME_SCALE * divisorUnits);
-  const billableCents = actualCents === null || volumetricCents === null
-    ? null : (actualCents > volumetricCents ? actualCents : volumetricCents);
+  const billableCents = billableCentsOverride !== null
+    ? billableCentsOverride
+    : (actualCents === null || volumetricCents === null
+      ? null : (actualCents > volumetricCents ? actualCents : volumetricCents));
   const rawFeeCents = billableCents === null || rateUnits === null
     ? null : roundHalfUp(billableCents * rateUnits, DECIMAL_SCALE);
   const feeCents = rawFeeCents === null

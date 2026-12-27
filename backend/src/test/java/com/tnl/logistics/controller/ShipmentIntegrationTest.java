@@ -2531,7 +2531,7 @@ public class ShipmentIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalActualWeight").value(21.25))
                 .andExpect(jsonPath("$.totalVolumetricWeight").value(18.00))
-                .andExpect(jsonPath("$.billableWeight").value(21.25))
+                .andExpect(jsonPath("$.billableWeight").value(26.00))
                 .andExpect(jsonPath("$.shippingFee").value(1200.00))
                 .andExpect(jsonPath("$.totalAmount").value(1220.00))
                 .andExpect(jsonPath("$.units[0].weightKg").value(20.00))
@@ -2541,16 +2541,16 @@ public class ShipmentIntegrationTest {
                 .andExpect(jsonPath("$.units[0].volumeCbm").value(0.06))
                 .andExpect(jsonPath("$.units[0].canEditDimensions").value(true));
 
-        // Now recalculate shipping fee: billable 21.25 * rate 100.00 = 2125.00, total = 2125.00 + 20.00 = 2145.00
+        // Now recalculate shipping fee: per-parcel billable (20.00 + 6.00 = 26.00) * rate 100.00 = 2600.00, total = 2620.00
         ParcelUnitDimensionUpdateRequest withRecalc = buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true);
         mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
                         .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(withRecalc)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.shippingFee").value(2125.00))
-                .andExpect(jsonPath("$.totalAmount").value(2145.00))
-                .andExpect(jsonPath("$.balance").value(2145.00));
+                .andExpect(jsonPath("$.shippingFee").value(2600.00))
+                .andExpect(jsonPath("$.totalAmount").value(2620.00))
+                .andExpect(jsonPath("$.balance").value(2620.00));
     }
 
     @Test
@@ -2567,7 +2567,7 @@ public class ShipmentIntegrationTest {
         Shipment persisted = shipmentRepository.findById(createdShipment.getShipmentId()).orElseThrow();
         paymentRepository.saveAndFlush(new Payment(persisted, new BigDecimal("1000.00"), PaymentMethod.CASH, LocalDate.now()));
 
-        // Shrinking unit 1 to 1.00 kg, 10x10x10 cm -> totalVolCm3 = 31,000 -> volWeight = 6.20 kg, billable = 6.20 -> fee 620 + 20 = 640 < 1000 paid
+        // Shrinking unit 1 to 1.00 kg, 10x10x10 cm -> per-parcel billable = max(1.00, 0.20) + max(1.25, 6.00) = 7.00 kg -> fee 700 + 20 = 720 < 1000 paid
         ParcelUnitDimensionUpdateRequest shrinkWithRecalc = buildDimensionUpdate("1.00", "10.00", "10.00", "10.00", true);
         mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
                         .header("Authorization", adminToken)
@@ -2583,7 +2583,7 @@ public class ShipmentIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(shrinkWithRecalc)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.billableWeight").value(6.20))
+                .andExpect(jsonPath("$.billableWeight").value(7.00))
                 .andExpect(jsonPath("$.totalAmount").value(1220.00));
     }
 
@@ -2699,16 +2699,16 @@ public class ShipmentIntegrationTest {
                 .andExpect(jsonPath("$.clientId").value("CL-VIP"))
                 .andExpect(jsonPath("$.appliedRatePerKilo").value(250.00));
 
-        // Parcel dimension recalculation uses new VIP rate (21.25 kg * 250.00 = 5312.50, total = 5332.50)
+        // Parcel dimension recalculation uses new VIP rate (per-parcel billable 26.00 kg * 250.00 = 6500.00, total = 6520.00)
         mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
                         .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.appliedRatePerKilo").value(250.00))
-                .andExpect(jsonPath("$.billableWeight").value(21.25))
-                .andExpect(jsonPath("$.shippingFee").value(5312.50))
-                .andExpect(jsonPath("$.totalAmount").value(5332.50));
+                .andExpect(jsonPath("$.billableWeight").value(26.00))
+                .andExpect(jsonPath("$.shippingFee").value(6500.00))
+                .andExpect(jsonPath("$.totalAmount").value(6520.00));
 
         // 2. Unchanged client preserves original appliedRatePerKilo even if VIP client rate changes later
         vipClient.setRatePerKilo(new BigDecimal("300.00"));
@@ -2716,7 +2716,7 @@ public class ShipmentIntegrationTest {
         mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
                         .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-VIP", new BigDecimal("5312.50"), new BigDecimal("20.00")))))
+                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-VIP", new BigDecimal("6500.00"), new BigDecimal("20.00")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.appliedRatePerKilo").value(250.00));
 
@@ -2724,20 +2724,20 @@ public class ShipmentIntegrationTest {
         mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
                         .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest(regularClient.getClientId(), new BigDecimal("5312.50"), new BigDecimal("20.00")))))
+                        .content(objectMapper.writeValueAsString(buildValidUpdateRequest(regularClient.getClientId(), new BigDecimal("6500.00"), new BigDecimal("20.00")))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.clientId").value("CL-REG"))
                 .andExpect(jsonPath("$.appliedRatePerKilo").value(100.00));
 
-        // Recalculation now uses global 100/kg (21.25 kg * 100.00 = 2125.00, total = 2145.00)
+        // Recalculation now uses global 100/kg (per-parcel billable 26.00 kg * 100.00 = 2600.00, total = 2620.00)
         mockMvc.perform(put("/api/v1/parcel-units/" + firstTrackingId + "/dimensions")
                         .header("Authorization", adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(buildDimensionUpdate("20.00", "50.00", "40.00", "30.00", true))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.appliedRatePerKilo").value(100.00))
-                .andExpect(jsonPath("$.shippingFee").value(2125.00))
-                .andExpect(jsonPath("$.totalAmount").value(2145.00));
+                .andExpect(jsonPath("$.shippingFee").value(2600.00))
+                .andExpect(jsonPath("$.totalAmount").value(2620.00));
 
         // 4. Target client with no client rate and no global rate clears appliedRatePerKilo to null (no stale rate leakage)
         SystemSetting setting = systemSettingRepository.findById(SystemSetting.DEFAULT_SETTING_ID).orElseThrow();
@@ -2749,7 +2749,7 @@ public class ShipmentIntegrationTest {
             mockMvc.perform(put("/api/v1/shipments/" + shipmentId)
                             .header("Authorization", adminToken)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-001", new BigDecimal("2125.00"), new BigDecimal("20.00")))))
+                            .content(objectMapper.writeValueAsString(buildValidUpdateRequest("CL-001", new BigDecimal("2600.00"), new BigDecimal("20.00")))))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.clientId").value("CL-001"))
                     .andExpect(jsonPath("$.appliedRatePerKilo").doesNotExist());
@@ -3182,6 +3182,79 @@ public class ShipmentIntegrationTest {
             assertEquals(2, unitEvents.size());
             assertEquals(ParcelStatus.REGISTERED, unitEvents.get(0).getStatus());
             assertEquals(ParcelStatus.QR_GENERATED, unitEvents.get(1).getStatus());
+        }
+    }
+
+    @Test
+    public void testMixedBulkyAndHeavyParcelsSumPerParcelBillableWeightMatchingWaybill() throws Exception {
+        // Reproduces SHP-2026-767: 35 mixed boxes at divisor 3700 and rate 4.00/kg
+        SystemSetting setting = systemSettingRepository.findById(SystemSetting.DEFAULT_SETTING_ID).orElseThrow();
+        Integer originalDivisor = setting.getVolumetricDivisor();
+        BigDecimal originalRate = setting.getRatePerKilo();
+        Client client = clientRepository.findById("CL-001").orElseThrow();
+        BigDecimal originalClientRate = client.getRatePerKilo();
+        try {
+            setting.setVolumetricDivisor(3700);
+            setting.setRatePerKilo(new BigDecimal("4.00"));
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+
+            client.setRatePerKilo(new BigDecimal("4.00"));
+            clientRepository.saveAndFlush(client);
+
+            List<ParcelUnitRequest> parcels = new java.util.ArrayList<>();
+            int seq = 1;
+            // Packages 1-2: 12.5 kg actual, 46x36x40 = 66,240 cm3 / 3700 = 17.90 kg volumetric -> 17.90 kg each
+            for (int i = 0; i < 2; i++) {
+                parcels.add(new ParcelUnitRequest(seq++, new BigDecimal("12.50"),
+                        new BigDecimal("46"), new BigDecimal("40"), new BigDecimal("36")));
+            }
+            // Packages 3-5: 12.5 kg actual, 46x36x13 -> 5.82 kg volumetric -> 12.50 kg each
+            for (int i = 0; i < 3; i++) {
+                parcels.add(new ParcelUnitRequest(seq++, new BigDecimal("12.50"),
+                        new BigDecimal("46"), new BigDecimal("13"), new BigDecimal("36")));
+            }
+            // Packages 6-15: 13.0 kg actual, 32x45x13 -> 5.06 kg volumetric -> 13.00 kg each
+            for (int i = 0; i < 10; i++) {
+                parcels.add(new ParcelUnitRequest(seq++, new BigDecimal("13.00"),
+                        new BigDecimal("32"), new BigDecimal("13"), new BigDecimal("45")));
+            }
+            // Packages 16-35: 10.5 kg actual, 48x10x40 -> 5.19 kg volumetric -> 10.50 kg each
+            for (int i = 0; i < 20; i++) {
+                parcels.add(new ParcelUnitRequest(seq++, new BigDecimal("10.50"),
+                        new BigDecimal("48"), new BigDecimal("40"), new BigDecimal("10")));
+            }
+
+            ShipmentRegistrationRequest req = new ShipmentRegistrationRequest();
+            req.setClientId("CL-001");
+            req.setRecipientAddress("Labo");
+            req.setRecipientContact("09098456325");
+            req.setQuantity(35);
+            req.setChargeModel(ChargeModel.PER_KILO);
+            req.setOtherCharges(BigDecimal.ZERO);
+            req.setPaidAtRegistration(false);
+            req.setRegisteredVia(RegisteredVia.MOBILE_FIELD);
+            req.setExpectedRatePerKilo(new BigDecimal("4.00"));
+            req.setExpectedVolumetricDivisor(3700);
+            req.setParcels(parcels);
+
+            mockMvc.perform(post("/api/v1/shipments")
+                            .header("Authorization", officeToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.totalActualWeight").value(402.50))
+                    .andExpect(jsonPath("$.totalVolumetricWeight").value(207.64))
+                    .andExpect(jsonPath("$.billableWeight").value(413.30))
+                    .andExpect(jsonPath("$.shippingFee").value(1653.20))
+                    .andExpect(jsonPath("$.totalAmount").value(1653.20));
+        } finally {
+            setting.setVolumetricDivisor(originalDivisor);
+            setting.setRatePerKilo(originalRate);
+            systemSettingRepository.saveAndFlush(setting);
+            systemSettingService.refreshCachedSettings();
+            client.setRatePerKilo(originalClientRate);
+            clientRepository.saveAndFlush(client);
         }
     }
 

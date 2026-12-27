@@ -181,8 +181,10 @@ public class ShipmentServiceImpl implements ShipmentService {
         }
 
         // 1. Per-Unit Measurement & Rating Model Calculations
+        BigDecimal divisorBd = new BigDecimal(String.valueOf(configuredDivisor));
         BigDecimal totalActualWeight = BigDecimal.ZERO;
         BigDecimal totalVolumeCm3 = BigDecimal.ZERO;
+        BigDecimal totalBillableWeight = BigDecimal.ZERO;
 
         for (ParcelUnitRequest parcelReq : request.getParcels()) {
             if (parcelReq.getWeightKg() == null || parcelReq.getLengthCm() == null
@@ -197,14 +199,16 @@ public class ShipmentServiceImpl implements ShipmentService {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                         String.format("CALCULATION_OVERFLOW: Unit #%d volume (%s m³) exceeds maximum allowed storage capacity.", parcelReq.getSeq(), unitVolumeCbm));
             }
+            BigDecimal unitActualWeight = parcelReq.getWeightKg().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal unitVolumetricWeight = unitVolume.divide(divisorBd, 2, RoundingMode.HALF_UP);
             totalActualWeight = totalActualWeight.add(parcelReq.getWeightKg());
             totalVolumeCm3 = totalVolumeCm3.add(unitVolume);
+            totalBillableWeight = totalBillableWeight.add(unitActualWeight.max(unitVolumetricWeight));
         }
 
-        BigDecimal divisorBd = new BigDecimal(String.valueOf(configuredDivisor));
         BigDecimal roundedActualWeight = totalActualWeight.setScale(2, RoundingMode.HALF_UP);
         BigDecimal totalVolumetricWeight = totalVolumeCm3.divide(divisorBd, 2, RoundingMode.HALF_UP);
-        BigDecimal billableWeight = roundedActualWeight.max(totalVolumetricWeight);
+        BigDecimal billableWeight = totalBillableWeight.setScale(2, RoundingMode.HALF_UP);
         BigDecimal calculatedShippingFee = billableWeight.multiply(effectiveRatePerKilo)
                 .setScale(2, RoundingMode.HALF_UP)
                 .max(MINIMUM_SHIPPING_FEE);
@@ -961,27 +965,34 @@ public class ShipmentServiceImpl implements ShipmentService {
         targetParcel.setHeightCm(heightCm);
         targetParcel.setVolumeCbm(unitVolumeCbm);
 
-        BigDecimal totalActualWeight = BigDecimal.ZERO;
-        BigDecimal totalVolumeCm3 = BigDecimal.ZERO;
-        for (ParcelUnit parcel : parcels) {
-            if (parcel.getWeightKg() != null) {
-                totalActualWeight = totalActualWeight.add(parcel.getWeightKg());
-            }
-            if (parcel.getLengthCm() != null && parcel.getWidthCm() != null && parcel.getHeightCm() != null) {
-                totalVolumeCm3 = totalVolumeCm3.add(
-                        parcel.getLengthCm().multiply(parcel.getWidthCm()).multiply(parcel.getHeightCm()));
-            }
-        }
-
         Integer divisor = shipment.getAppliedVolumetricDivisor();
         if (divisor == null || divisor <= 0) {
             Integer configuredDivisor = systemSettingService != null ? systemSettingService.getVolumetricDivisor() : null;
             divisor = (configuredDivisor != null && configuredDivisor > 0) ? configuredDivisor : 5000;
         }
+        BigDecimal divisorBd = new BigDecimal(String.valueOf(divisor));
+
+        BigDecimal totalActualWeight = BigDecimal.ZERO;
+        BigDecimal totalVolumeCm3 = BigDecimal.ZERO;
+        BigDecimal totalBillableWeight = BigDecimal.ZERO;
+        for (ParcelUnit parcel : parcels) {
+            BigDecimal unitActualWeight = parcel.getWeightKg() != null
+                    ? parcel.getWeightKg().setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO;
+            BigDecimal unitVolume = (parcel.getLengthCm() != null && parcel.getWidthCm() != null && parcel.getHeightCm() != null)
+                    ? parcel.getLengthCm().multiply(parcel.getWidthCm()).multiply(parcel.getHeightCm())
+                    : BigDecimal.ZERO;
+            BigDecimal unitVolumetricWeight = unitVolume.divide(divisorBd, 2, RoundingMode.HALF_UP);
+            if (parcel.getWeightKg() != null) {
+                totalActualWeight = totalActualWeight.add(parcel.getWeightKg());
+            }
+            totalVolumeCm3 = totalVolumeCm3.add(unitVolume);
+            totalBillableWeight = totalBillableWeight.add(unitActualWeight.max(unitVolumetricWeight));
+        }
 
         BigDecimal roundedActualWeight = totalActualWeight.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal totalVolumetricWeight = totalVolumeCm3.divide(new BigDecimal(String.valueOf(divisor)), 2, RoundingMode.HALF_UP);
-        BigDecimal billableWeight = roundedActualWeight.max(totalVolumetricWeight);
+        BigDecimal totalVolumetricWeight = totalVolumeCm3.divide(divisorBd, 2, RoundingMode.HALF_UP);
+        BigDecimal billableWeight = totalBillableWeight.setScale(2, RoundingMode.HALF_UP);
 
         if (roundedActualWeight.compareTo(MAX_DECIMAL_12_2) > 0
                 || totalVolumetricWeight.compareTo(MAX_DECIMAL_12_2) > 0

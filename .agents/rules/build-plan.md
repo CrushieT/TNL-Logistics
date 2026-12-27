@@ -1,5 +1,11 @@
 # TNL Logistics — Master Build Plan
 
+## Per-Parcel Billable Weight Alignment (Backend, Web, Mobile) [COMPLETED]
+
+- Unified per-box billable weight calculation: updated `ShipmentServiceImpl.registerShipment` and `ShipmentServiceImpl.updateParcelUnitDimensions` in `backend/src/main/java/com/tnl/logistics/service/impl/ShipmentServiceImpl.java` to compute `billableWeight` as `sum(max(unitActualWeight, unitVolumetricWeight))` per parcel unit (`scale 2, HALF_UP`) while preserving `totalActualWeight` and `totalVolumetricWeight` summary rollups, eliminating Shipment/SOA vs. Waybill pricing discrepancies on mixed bulky+heavy shipments (e.g., `SHP-2026-767`: `413.30 kg` / `₱1,653.20`).
+- Web & Mobile fixed-point parity: added `calculatePerParcelBillableCents` and `calculateUnitBillableCents` in `frontend-web/src/features/shipments/fixedPointPricing.mjs` and `frontend-mobile/src/features/shipments/fixedPointPricing.mjs`, wired into `registrationCalculations.mjs`, `parcelDimensionValidation.mjs`, and `registration.mjs`. Existing deployed `v1.0.6` mobile APKs remain compatible without an immediate APK rollout because auto-calculated mobile registration omits `shippingFee` and mobile waybills already compute per box.
+- Automated verification [COMPLETED]: verified `ShipmentIntegrationTest`, web `registrationCalculations.test.mjs` / `parcelDimensionValidation.test.mjs` / `waybillPrint.test.mjs`, mobile `registration.test.mjs` / `printWaybill.test.mjs`, Web and Android production exports, `git diff --check`, and diff-scoped audit.
+
 ## Thermal Batch Print Pacing & Global Blocking Progress Overlay [COMPLETED]
 
 - Bluetooth XP-470B batch pacing: added `INTER_LABEL_DELAY_MS = 2000` inter-label pacing delay in `frontend-mobile/src/features/printer/context/PrinterContext.js` between consecutive physical Bluetooth labels (`!isVirtual && index < units.length - 1`) to prevent XP-470B internal RAM buffer overflows and skipped/blank stickers on multi-label batches while preserving zero delay for single-label and virtual prints.

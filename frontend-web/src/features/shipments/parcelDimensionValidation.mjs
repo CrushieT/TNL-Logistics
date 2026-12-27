@@ -1,4 +1,9 @@
-import { calculateFixedMetrics, calculateParcelTotals, calculateTotalCents } from './fixedPointPricing.mjs';
+import {
+  calculateFixedMetrics,
+  calculateParcelTotals,
+  calculatePerParcelBillableCents,
+  calculateTotalCents,
+} from './fixedPointPricing.mjs';
 
 export const MIN_WEIGHT_KG = 0.01;
 export const MAX_WEIGHT_KG = 50000;
@@ -125,6 +130,7 @@ export function previewUpdatedShipmentMetrics(shipment = {}, trackingId, form = 
   const otherChargesStr = toEditableNumberString(shipment?.otherCharges ?? 0) || '0';
 
   const totals = calculateParcelTotals(mergedParcels);
+  const billableCents = totals ? calculatePerParcelBillableCents(mergedParcels, String(divisor)) : null;
   const fixed = totals
     ? calculateFixedMetrics(
         totals.actualUnits,
@@ -133,7 +139,8 @@ export function previewUpdatedShipmentMetrics(shipment = {}, trackingId, form = 
         rate !== null ? String(rate) : '1',
         mergedParcels.length,
         true,
-        otherChargesStr
+        otherChargesStr,
+        billableCents
       )
     : null;
 
