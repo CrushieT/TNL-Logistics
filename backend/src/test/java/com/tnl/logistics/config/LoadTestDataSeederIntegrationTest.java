@@ -64,12 +64,19 @@ class LoadTestDataSeederIntegrationTest {
             assertEquals(ChargeModel.PER_KILO, shipment.getChargeModel());
             assertEquals(shipment.getClient().getName(), shipment.getRecipientName());
             assertEquals(3500, shipment.getAppliedVolumetricDivisor());
-            assertEquals(0, shipment.getBillableWeight().compareTo(shipment.getTotalActualWeight().max(shipment.getTotalVolumetricWeight())));
+            List<ParcelUnit> parcels = units(shipment);
+            assertEquals(shipment.getQuantity(), parcels.size());
+            BigDecimal divisorBd = new BigDecimal(String.valueOf(shipment.getAppliedVolumetricDivisor()));
+            BigDecimal expectedBillableWeight = parcels.stream()
+                    .map(parcel -> parcel.getWeightKg().setScale(2, RoundingMode.HALF_UP)
+                            .max(parcel.getLengthCm().multiply(parcel.getWidthCm()).multiply(parcel.getHeightCm())
+                                    .divide(divisorBd, 2, RoundingMode.HALF_UP)))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
+            assertEquals(0, shipment.getBillableWeight().compareTo(expectedBillableWeight));
             assertEquals(0, shipment.getShippingFee().compareTo(shipment.getBillableWeight().multiply(shipment.getAppliedRatePerKilo())
                     .setScale(2, RoundingMode.HALF_UP)));
             assertEquals(0, shipment.getTotalAmount().compareTo(shipment.getShippingFee().add(shipment.getOtherCharges())));
-            List<ParcelUnit> parcels = units(shipment);
-            assertEquals(shipment.getQuantity(), parcels.size());
             assertEquals(0, shipment.getTotalActualWeight().compareTo(parcels.stream().map(ParcelUnit::getWeightKg)
                     .reduce(BigDecimal.ZERO, BigDecimal::add)));
             for (ParcelUnit parcel : parcels) {

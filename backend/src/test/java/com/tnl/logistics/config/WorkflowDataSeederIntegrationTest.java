@@ -62,11 +62,18 @@ class WorkflowDataSeederIntegrationTest {
             assertNotNull(shipment.getAppliedRatePerKilo());
             assertEquals(3500, shipment.getAppliedVolumetricDivisor());
             assertEquals(0, shipment.getShippingFee().add(shipment.getOtherCharges()).compareTo(shipment.getTotalAmount()));
-            assertEquals(0, shipment.getTotalActualWeight().max(shipment.getTotalVolumetricWeight()).compareTo(shipment.getBillableWeight()));
-            assertEquals(0, shipment.getBillableWeight().multiply(shipment.getAppliedRatePerKilo()).setScale(2, RoundingMode.HALF_UP)
-                    .compareTo(shipment.getShippingFee()));
             List<ParcelUnit> units = units(shipment);
             assertEquals(shipment.getQuantity(), units.size());
+            BigDecimal divisorBd = new BigDecimal(String.valueOf(shipment.getAppliedVolumetricDivisor()));
+            BigDecimal expectedBillableWeight = units.stream()
+                    .map(parcel -> parcel.getWeightKg().setScale(2, RoundingMode.HALF_UP)
+                            .max(parcel.getLengthCm().multiply(parcel.getWidthCm()).multiply(parcel.getHeightCm())
+                                    .divide(divisorBd, 2, RoundingMode.HALF_UP)))
+                    .reduce(BigDecimal.ZERO, BigDecimal::add)
+                    .setScale(2, RoundingMode.HALF_UP);
+            assertEquals(0, expectedBillableWeight.compareTo(shipment.getBillableWeight()));
+            assertEquals(0, shipment.getBillableWeight().multiply(shipment.getAppliedRatePerKilo()).setScale(2, RoundingMode.HALF_UP)
+                    .compareTo(shipment.getShippingFee()));
             BigDecimal weight = units.stream().map(ParcelUnit::getWeightKg).reduce(BigDecimal.ZERO, BigDecimal::add);
             assertEquals(0, weight.compareTo(shipment.getTotalActualWeight()));
             for (ParcelUnit parcel : units) {
